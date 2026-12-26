@@ -3,7 +3,10 @@ import { top } from './rocks.js'; import { clamp, lerp, sstep, rng, noise, fbm }
 /** how far the drawn road surface lies below its centre line at a distance d outside its edge: used by the road mesh and by the physics, so they cannot differ */
 export const SKIRT = { road: [[.9, -.04], [4, -1.15]], city: [[1.6, -.5]] };
 export const skirt = (s, d) => { if (d <= 0 || s.k) return 0; let x0 = 0, y0 = 0; for (const [x, y] of s.e.city ? SKIRT.city : SKIRT.road) { if (d <= x) return y0 + (y - y0) * (d - x0) / (x - x0); x0 = x; y0 = y; } return -9; };
-export const CS = 192, NC = 28, CELL = 8, HALF = CS * NC / 2, N = NC * 24 + 1;
+export const CS = 192, CELL = 8;
+/** map size, set by the map being built (these are live: every module sees the current map's values). NC: tiles of 192 m per side, a multiple of 4 */
+export let NC = 28, HALF = CS * NC / 2, N = NC * 24 + 1;
+export const setSize = n => { NC = n; HALF = CS * n / 2; N = n * 24 + 1; };
 export const SURF = { asphalt: 0, gravel: 1, dirt: 2, grass: 3, sand: 4, snow: 5, mud: 6, rock: 7, walk: 8, water: 9 };
 export const RT = { // hw half width, lanes per direction, speed limit (m/s), st: shader style, grade max
   avenue: { hw: 11, lanes: 2, v: 17, st: 1, grade: .06, lamps: 1 }, street: { hw: 7, lanes: 1, v: 13, st: 2, grade: .06, lamps: 1 },
@@ -14,7 +17,7 @@ export const RT = { // hw half width, lanes per direction, speed limit (m/s), st
 const SEG = 6;
 export class Layout {
   constructor(def) {
-    this.def = def; this.nodes = []; this.byName = {}; this.edges = []; this.grids = []; this.paths = []; this.flats = def.flats || [];
+    setSize(def.size || 28); this.half = HALF; this.def = def; this.nodes = []; this.byName = {}; this.edges = []; this.grids = []; this.paths = []; this.flats = def.flats || [];
     this.water = def.water ?? 0;
   }
   node(name, x, z, o = {}) { const n = { id: this.nodes.length, name, x, z, y: null, edges: [], ...o }; this.nodes.push(n); if (name) this.byName[name] = n; return n; }
@@ -122,7 +125,7 @@ export class Layout {
     // flatten city pads
     for (const g of this.grids) { const m = 24; for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const x = i * CELL - HALF, z = j * CELL - HALF, X = g.xs, Z = g.zs, q = Math.max(X[0] - x, x - X[X.length - 1], Z[0] - z, z - Z[Z.length - 1]); if (q < 90) { const y = g.y - 0.42; if (q < m) { H[k] = D[k] > 20 ? y : Math.min(H[k], y); D[k] = Math.min(D[k], 6); } else if (D[k] > 8) H[k] = lerp(y, H[k], sstep(m, 90, q)); } } }
     // last pass: no ground triangle may poke through any road surface
-    for (let pass = 0; pass < 4; pass++) { let n = 0; for (const e of this.edges) { if (e.city) continue; const S = e.S, hw = e.T.hw; for (let q = 0; q < S.length - 1; q++) { const a = S[q], b = S[q + 1]; if (a.k === 1 || b.k === 1 || a.k === 2 || b.k === 2) continue; const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; for (const t of [0, .5]) for (const w of [-1.12, -.6, 0, .6, 1.12]) { const o = w * hw, x = a.x + dx * t - dz / l * o, z = a.z + dz * t + dx / l * o, ex = this.terrain(x, z) - (a.y + (b.y - a.y) * t) + .16; if (ex <= 0) continue; n++; const i = clamp((x + HALF) / CELL | 0, 0, N - 2), j = clamp((z + HALF) / CELL | 0, 0, N - 2), k = j * N + i; H[k] -= ex; H[k + 1] -= ex; H[k + N] -= ex; H[k + N + 1] -= ex; } } } if (!n) break; }
+    for (let pass = 0; pass < 4; pass++) { let n = 0; for (const e of this.edges) { if (e.city) continue; const S = e.S, hw = e.T.hw; for (let q = 0; q < S.length - 1; q++) { const a = S[q], b = S[q + 1]; if (a.k === 2 || b.k === 2) continue; const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; for (const t of [0, .5]) for (const w of [-1.12, -.6, 0, .6, 1.12]) { const o = w * hw, x = a.x + dx * t - dz / l * o, z = a.z + dz * t + dx / l * o, ex = this.terrain(x, z) - (a.y + (b.y - a.y) * t) + .16; if (ex <= 0) continue; n++; const i = clamp((x + HALF) / CELL | 0, 0, N - 2), j = clamp((z + HALF) / CELL | 0, 0, N - 2), k = j * N + i; H[k] -= ex; H[k + 1] -= ex; H[k + N] -= ex; H[k + N + 1] -= ex; } } } if (!n) break; }
   }
   index() { // spatial hash of road segments
     const s = this.segs = []; this.hash = new Map(); this.HC = 32; this.totalLen = 0;

@@ -9,7 +9,7 @@ export function bake(g, e = 1.05) { g = g.index ? g.toNonIndexed() : g.clone(); 
   for (let i = 0; i < M * M; i++) if (H[i] < -2) H[i] = -.6; return H;
 }
 function shape(k, low) {
-  const sd = k * 1.37 + .4, g = new THREE.IcosahedronGeometry(1, low ? 2 : k > 2 ? 5 : 4), P = g.attributes.position, pl = [];
+  const sd = k * 1.37 + .4, g = new THREE.IcosahedronGeometry(1, low ? 3 - low : k > 2 ? 5 : 4), P = g.attributes.position, pl = [];
   if (k < 3) for (let q = 0; q < 9; q++) { const a = q * 2.39 + sd, b = Math.sin(q * 1.7 + sd * 3) * .8; pl.push([Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b), .8 + .12 * ((q * .618 + sd) % 1)]); }
   else if (k === 3) { pl.push([.16, .98, .06, .5], [-.3, .94, -.12, .62]); for (let q = 0; q < 7; q++) { const a = q * .9 + .3; pl.push([Math.cos(a) * .86, .5, Math.sin(a) * .86, .84 + .08 * ((q * .618) % 1)]); } }
   else pl.push([0, 1, .05, .62], [.06, .99, -.05, .64], [0, .12, .99, .5], [0, .1, -.99, .52], [.7, .7, 0, .92], [-.72, .69, 0, .9], [0, .75, .66, .76], [0, .72, -.69, .77]);
@@ -17,7 +17,7 @@ function shape(k, low) {
   g.computeVertexNormals(); if (low) return g;
   return { g, H: bake(g) };
 }
-export const rockShapes = () => shapes || (shapes = Array.from({ length: KINDS }, (_, k) => ({ ...shape(k), low: shape(k, 1) })));
+export const rockShapes = () => shapes || (shapes = Array.from({ length: KINDS }, (_, k) => ({ ...shape(k), low: shape(k, 1), far: shape(k, 2) })));
 /** height of a unit rock at local x, z */
 export function top(H, x, z) { const u = (x + 1.05) / 2.1 * (M - 1), v = (z + 1.05) / 2.1 * (M - 1); if (u < 0 || v < 0 || u >= M - 1 || v >= M - 1) return -9; const i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * M + i; return (H[k] * (1 - a) + H[k + 1] * a) * (1 - b) + (H[k + M] * (1 - a) + H[k + M + 1] * a) * b; }
 /** places every climbable rock of a map: physics into L, one draw entry per rock through `draw(kind, x, y, z, turn, radius, tint, squash)` */
@@ -25,9 +25,9 @@ export function placeRocks(L, def, draw, wall = () => { }) {
   const r = rng(def.id.length * 977 + 5), S = rockShapes(); let n = 0;
   const Q = {}; const put = (k, x, z, R, H, turn = r() * 6.283, sink = .42) => { const g = (a, b) => { const t = L.terrain(a, b); L.road(a, b, null, Q, .6); return Q.seg && Q.y > t ? Q.y : t; }, y0 = g(x, z), d = R * .7, A = g(x + d, z), B = g(x - d, z), C = g(x, z + d), D = g(x, z - d), f = k === 3 ? 1 : k === 4 ? .5 : .7, q = f * Math.min(1, 1 / (Math.hypot(A - B, C - D) / (2 * d) || 1)), gx = (A - B) / (2 * d) * q, gz = (C - D) / (2 * d) * q, y = y0 + Math.min(0, A - gx * d - y0, B + gx * d - y0, C - gz * d - y0, D + gz * d - y0) * .8 - H * sink; L.addRock({ x, z, r: R * 1.05, R, H, y, m: S[k].H, c: Math.cos(turn), s: Math.sin(turn), gx, gz }); draw(k, x, y, z, turn, R, .78 + r() * .46, H / R, gx, gz); n++; };
   const boulder = (x, z, R, H) => put(r() * 3 | 0, x, z, R, H);
-  for (const e of L.edges) { if (e.type !== 'trail' || !e.S) continue; const P = e.S, hard = e.hard || 2; let s0 = 26, q = 0; const at = s => { const i = clamp(P.findIndex(p => p.s >= s), 1, P.length - 1), a = P[i - 1], b = P[i], t = clamp((s - a.s) / (b.s - a.s || 1), 0, 1), l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dx: (b.x - a.x) / l, dz: (b.z - a.z) / l }; };
+  for (const e of L.edges) { if (e.type !== 'trail' || !e.S) continue; const P = e.S, hard = e.path?.o.hard || 2; let s0 = 26, q = 0; const at = s => { const i = clamp(P.findIndex(p => p.s >= s), 1, P.length - 1), a = P[i - 1], b = P[i], t = clamp((s - a.s) / (b.s - a.s || 1), 0, 1), l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dx: (b.x - a.x) / l, dz: (b.z - a.z) / l }; };
     const side = (p, o, f = 0) => [p.x - p.dz * o + p.dx * f, p.z + p.dx * o + p.dz * f];
-    while (s0 < e.len - 24) { const kind = (e.mix || ['garden', 'ledge', 'slab', 'notch'])[q++ % (e.mix?.length || 4)], len = Math.min(e.len - 20 - s0, 34 + r() * 26);
+    while (s0 < e.len - 24) { const kind = (e.path?.o.mix || ['garden', 'ledge', 'slab', 'notch'])[q++ % (e.path?.o.mix?.length || 4)], len = Math.min(e.len - 20 - s0, 34 + r() * 26);
       if (kind === 'garden') for (let i = 0; i < len * 3.4; i++) { const p = at(s0 + r() * len), o = (r() + r() - 1) * 10, R = r() < .14 * hard ? .7 + r() * .35 * hard : .24 + r() * .4; const [x, z] = side(p, o); boulder(x, z, R, R * (.6 + r() * .3)); }
       else if (kind === 'ledge') for (let d = 0; d < len; d += 6.5 + r() * 3) { const p = at(s0 + d), a = Math.atan2(-p.dx, -p.dz), H = .1 + .15 * hard + r() * .12; for (let o = -8; o <= 8; o += 2.1) { const [x, z] = side(p, o + r() * .5, r() * .7); const h = 1.9 + r() * .7, up = H * (.85 + r() * .3); put(4, x, z, 1.55 + r() * .55, h, a + (r() - .5) * .3, .62 - up / h); } for (let i = 0; i < 7; i++) { const [x, z] = side(p, (r() - .5) * 14, 1.5 + r() * 2.5), R = .2 + r() * .3; boulder(x, z, R, R * .7); } }
       else if (kind === 'slab') for (let d = 0; d < len; d += 5.2) for (let o = -5.2; o <= 5.3; o += 5.2) { const [x, z] = side(at(s0 + d), o + (r() - .5) * 1.6, (r() - .5) * 2), R = 2.6 + r() * 1.5; put(3, x, z, R, 1.1 + r() * .34 * hard, undefined, .34); }
@@ -35,6 +35,13 @@ export function placeRocks(L, def, draw, wall = () => { }) {
       s0 += len + 12 + r() * 10; }
     for (let s = 14; s < e.len - 14; s += 9 + r() * 12) for (const sg of [1, -1]) if (r() < .62) { const R = 1.6 + r() * r() * 3.6, [x, z] = side(at(s), sg * (8.4 + R + r() * 7)); if (L.road(x, z, null, {}, R + 1.5).seg) continue; const H = R * (.8 + r() * .5); put(r() * 3 | 0, x, z, R, H, undefined, .2); if (H > 1.5) wall(x, z, R * .72, L.terrain(x, z) - 3, L.terrain(x, z) + H * .55); }
     for (let i = 0; i < e.len / 1.6; i++) { const p = at(r() * e.len), [x, z] = side(p, (r() - .5) * 13), R = .1 + r() * .2; boulder(x, z, R, R * .7); } }
+  /* rock mounts: a ring of ledges on every step of the hill, slabs lying on its flanks, boulders between them and a few crags too big to drive over */
+  for (const [, , cx, cz, R0, H0, hard] of def.mounts || []) { const free = (x, z, m) => !L.road(x, z, null, {}, m).seg, nb = Math.max(3, Math.round(H0 / 14)), A = Math.PI * R0 * R0, spot = () => { const a = r() * 6.283, d = R0 * (.12 + Math.sqrt(r()) * .9); return [cx + Math.cos(a) * d, cz + Math.sin(a) * d]; };
+    for (let b = 1; b <= nb; b++) { const d0 = R0 * (1 - .84 * (b - .45) / nb), m = Math.floor(6.283 * d0 / 2.7); for (let i = 0; i < m; i++) { const a = (i + r() * .4) / m * 6.283; if (Math.sin(a * 5 + b * 2.1) + Math.sin(a * 11 + b) * .5 < -.75) continue; /* gaps, so there is always an easier line */ const d = d0 * (1 + .1 * fbm(Math.cos(a) * 2 + b, Math.sin(a) * 2 + cx, 3)) + r() * .8, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (!free(x, z, 1.8)) continue; const h = 2 + r() * .8, up = (.16 + .13 * hard) * (.8 + r() * .5); put(4, x, z, 1.6 + r() * .7, h, Math.atan2(Math.cos(a), Math.sin(a)) + (r() - .5) * .4, .62 - up / h); } }
+    for (let i = 0; i < A / 260; i++) { const [x, z] = spot(), R = 2.6 + r() * 3; if (free(x, z, R * .8)) put(3, x, z, R, 1.2 + r() * .5 * hard, undefined, .32); }
+    for (let i = 0; i < A / 75; i++) { const [x, z] = spot(), R = .45 + r() * r() * (.5 + .45 * hard); if (free(x, z, 1.2)) boulder(x, z, R, R * (.62 + r() * .3)); }
+    for (let i = 0; i < A / 110; i++) { const [x, z] = spot(), R = .14 + r() * .24; boulder(x, z, R, R * .7); }
+    for (let i = 0; i < A / 2600; i++) { const [x, z] = spot(), R = 2.4 + r() * r() * (2 + 1.6 * hard); if (!free(x, z, R + 3) || Math.hypot(x - cx, z - cz) < R0 * .2) continue; const H = R * (.95 + r() * .6), y = L.terrain(x, z); put(r() * 3 | 0, x, z, R, H, undefined, .25); wall(x, z, R * .72, y - 4, y + H * .5); } }
   for (const g of def.parks || []) { const o = L.byName[g[0]], R0 = g[1]; for (let i = 0; i < R0 * 7; i++) { const a = r() * 6.283, d = 13 + Math.sqrt(r()) * R0, x = o.x + Math.cos(a) * d, z = o.z + Math.sin(a) * d; if (L.road(x, z, null, {}, 1.5).seg?.e.type !== undefined && r() < .97 || L.slope(x, z) > .7) continue; const u = r(); if (u < .1) put(3, x, z, 3 + r() * 3, 1.3 + r() * 1.6, undefined, .3); else { const R = u < .3 ? 1.2 + r() * 1.6 : .3 + r() * .8; boulder(x, z, R, R * (.6 + r() * .35)); } } }
   return n;
 }

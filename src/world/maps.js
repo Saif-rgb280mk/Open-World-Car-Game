@@ -175,30 +175,43 @@ MAPS.push({
 const FL5 = [[510, 885, 150, 24], [-1700, -500, 60, 40], [1500, 1650, 60, 14]];
 
 /* 6 ───────────── IRONSPINE: rock-climbing country */
+/* rock mounts made for climbing: [node id, name, x, z, foot radius, height, difficulty 1-3, side of the way up (degrees), road node] */
+const MOUNTS = [
+  ['p1', 'Pebble', 470, 1430, 120, 24, 1, 200, 'PG'], ['p2', 'Knuckle', 330, 1880, 135, 42, 1, 250, 'PG'], ['p3', 'Anvil', -330, 1540, 150, 62, 2, 10, 'PG'], ['p4', 'Molar', -250, 2090, 165, 80, 2, 300, 'PG'], ['p5', 'Old Widow', -900, 2150, 200, 108, 3, 80, 'Wid'],
+  ['t1', 'Titan', -2950, 250, 310, 165, 3, 30, 'TitB'], ['t2', 'Broken Tooth', -2500, -2450, 240, 125, 3, 20, 'TooB'], ['t3', 'Summit King', 250, -3250, 360, 195, 3, 100, 'KinB'], ['t4', 'The Citadel', 2850, -2350, 290, 150, 3, 160, 'CitB'], ['t5', 'Big Sister', 2800, 1950, 190, 95, 2, 210, 'SisB'], ['t6', 'Little Sister', 2480, 2380, 150, 66, 2, 280, 'SisB'],
+];
+const mount = (x, z) => { let h = 0; for (const [, , cx, cz, R, H] of MOUNTS) { const d = Math.hypot(x - cx, z - cz); if (d > R * 1.15) continue; const t = Math.min(1, Math.max(0, (R - d * (1 + .22 * f(x, z, 90, 3))) / (R * .84))), n = Math.max(3, Math.round(H / 14)), q = t * n, s = (Math.floor(q) + sstep(.3, .8, q % 1)) / n; h = Math.max(h, H * (t * .55 + s * .45)); } return h; };
+
 MAPS.push({
-  id: 'ironspine', name: 'Ironspine', sub: 'Rock climbing', env: 'Boulders, ledges, slabs, steep climbs',
-  desc: 'Low gear and a steady foot. Rock trails climb from camp to the Crown over ledges, slabs and boulder fields. Bring something tall with four driven wheels.',
+  id: 'ironspine', size: 44, mounts: MOUNTS, name: 'Ironspine', sub: 'Rock climbing', env: 'Rock mounts, boulders, ledges, slabs',
+  desc: 'Eleven rock mounts built for climbing, from Pebble by the camp to Summit King in the far north, plus trails over ledges, slabs and boulder fields. Pick 4LLc and take it slow.',
   climate: { clear: 8, cloudy: 3, rain: 1 }, startHour: 9.6, arch: 'camp', flora: ['pine', 'scrub', 'dead'], tint: { grass: [.98, .92, .7], rock: [.76, .65, .55], sand: [.66, .55, .43] }, water: -60, dry: 1, sea: [.05, .1, .1], snowLine: 999, offroad: 1,
-  parks: [['Camp2', 62], ['Kitchen', 70], ['Slab', 70], ['Crown', 46], ['North', 60]],
+  parks: [['Camp2', 62], ['Kitchen', 70], ['Slab', 70], ['Crown', 46], ['North', 60], ['PG', 46], ['TitB', 90], ['Bas', 110], ['TooB', 70], ['CitB', 70]],
   base(x, z) {
-    let h = 64 + 26 * f(x, z, 760, 4) + 6 * f(x, z, 120, 3) + 5 * r(x, z, 74, 3); const w = 90 * f(x, z, 420, 3); const cr = Math.hypot(x * .95, z + 760) + w; h += sstep(1000, 90, cr) * 165 + sstep(1050, 300, cr) * 70 * r(x, z, 520, 5);
-    h += sstep(1300, 2350, Math.hypot(x, z) + w) * (40 + 330 * r(x, z, 1150, 6)); const fin = f(x, z, 230, 3); h += 34 * sstep(.1, .2, fin) + 22 * sstep(.24, .3, fin);
-    const gl = Math.abs(x + 1010 + 120 * Math.sin(z / 260)) + 30 * f(x, z, 110, 2); h -= sstep(120, 30, gl) * sstep(700, 200, Math.abs(z + 250)) * 34;
-    for (const [cx, cz, R, y] of FL6) h = lerp(h, y, rad(x, z, cx, cz, R, 130)); return h;
+    let h = 64 + 26 * f(x, z, 760, 4) + 6 * f(x, z, 120, 3) + 5 * r(x, z, 74, 3); const w = 90 * f(x, z, 420, 3); const cr = Math.hypot(x * .95, z + 760) + w; if (cr < 1050) h += sstep(1000, 90, cr) * 165 + sstep(1050, 300, cr) * 70 * r(x, z, 520, 5);
+    const D = Math.hypot(x, z), k1 = sstep(1500, 2400, D + w) * sstep(3300, 2500, D), k2 = sstep(3350, 4300, Math.max(Math.abs(x), Math.abs(z)) + w * .8); if (k1) h += k1 * 70 * r(x, z, 900, 5); if (k2) h += k2 * (60 + 380 * r(x, z, 1150, 6)); const fin = f(x, z, 230, 3); h += 34 * sstep(.1, .2, fin) + 22 * sstep(.24, .3, fin);
+    if (Math.abs(x + 1010) < 300 && Math.abs(z + 250) < 700) { const gl = Math.abs(x + 1010 + 120 * Math.sin(z / 260)) + 30 * f(x, z, 110, 2); h -= sstep(120, 30, gl) * sstep(700, 200, Math.abs(z + 250)) * 34; }
+    for (const [cx, cz, R, y] of FL6) h = lerp(h, y, rad(x, z, cx, cz, R, 130)); return h + mount(x, z);
   },
   surf(x, z, h, L) { return L.slope(x, z) > .42 ? S.rock : f(x, z, 90, 3) > .02 ? S.dirt : S.sand; },
   roads(b) {
-    b.grid({ id: 'k', xs: [-90, 0, 90], zs: [900, 985, 1070], y: 66, style: 'camp' }); const n = (...a) => b.node(...a); const T = (l, name, hard, mix) => { const e0 = b.edges.length; b.path('trail', l, { name, noTunnel: 1, nocarve: 0 }); for (const e of b.edges.slice(e0)) { e.hard = hard; e.mix = mix; } };
+    b.grid({ id: 'k', xs: [-90, 0, 90], zs: [900, 985, 1070], y: 66, style: 'camp' }); const n = (...a) => b.node(...a); const T = (l, name, hard, mix) => b.path('trail', l, { name, noTunnel: 1, nocarve: 0, hard, mix });
     n('Hub', 0, 600); n('Camp2', -420, 860); n('Kitchen', -640, 330); n('Stairs', 620, 380); n('Gulch', -1040, -260); n('Slab', 1120, -220); n('Wall', 60, -40); n('Crown', 0, -760); n('North', 60, -1640); n('NW', -950, -1330); n('NE', 980, -1330); n('East', 2300, 700); n('Mid', 480, -420);
+    n('PG', 60, 1640); n('Wid', -640, 2420); n('Bas', -1850, 2350); n('TitB', -2480, 560); n('TooB', -2130, -2260); n('KinB', 160, -2720); n('CitB', 2330, -2130); n('SisB', 2420, 1900);
     b.path('gravel', ['k1,0', [0, 760], 'Hub'], { name: 'Camp road' }); b.path('gravel', ['Hub', [-260, 520], 'Kitchen', [-900, 120], 'Gulch', [-1180, -760], 'NW', [-440, -1600], 'North'], { name: 'Haul road west', noTunnel: 1 }); b.path('gravel', ['Hub', [280, 520], 'Stairs', [950, 180], 'Slab', [1260, -760], 'NE', [520, -1600], 'North'], { name: 'Haul road east', noTunnel: 1 });
     b.path('rural', ['k2,1', [360, 980], [900, 900], [1500, 820], 'East'], { name: 'Camp highway' }); b.path('gravel', ['k0,1', [-240, 960], 'Camp2'], {});
+    const O = { noTunnel: 1 }; b.path('gravel', ['k1,2', [20, 1260], [110, 1450], 'PG'], { ...O, name: 'Mount road' }); b.path('gravel', ['PG', [20, 1880], [-20, 2230], [-300, 2440], 'Wid', [-1200, 2520], 'Bas'], { ...O, name: 'Basin road' }); b.path('gravel', ['Bas', [-2350, 1850], [-2550, 1200], 'TitB', [-2420, -200], [-2360, -1100], 'TooB'], { ...O, name: 'Titan road' }); b.path('gravel', ['TooB', [-1500, -2600], [-700, -2760], 'KinB', [900, -2700], [1700, -2380], 'CitB'], { ...O, name: 'Kings road' }); b.path('gravel', ['CitB', [2350, -1300], [2560, -300], 'East', [2480, 1300], 'SisB'], { ...O, name: 'Eastern haul' }); b.path('gravel', ['SisB', [1800, 2080], [1000, 1900], [520, 1680], 'PG'], { ...O, name: 'Sisters road' });
+    b.path('gravel', ['Gulch', [-1600, -60], [-2100, 260], 'TitB'], O); b.path('gravel', ['NW', [-1500, -1800], 'TooB'], O); b.path('gravel', ['North', [120, -2150], 'KinB'], O); b.path('gravel', ['NE', [1600, -1800], 'CitB'], O);
+    MOUNTS.forEach(([id, name, x, z, R, , hard, a, to], i) => { const A = a / 57.2958, B = A + 2.3, P = (g, d, s = 0) => [x + Math.cos(g) * R * d - Math.sin(g) * R * s, z + Math.sin(g) * R * d + Math.cos(g) * R * s], w = i % 2 ? .13 : -.13, mix = [['ledge', 'garden', 'slab', 'ledge'], ['garden', 'ledge', 'notch', 'slab'], ['slab', 'ledge', 'garden', 'notch']]; const m = (k, p) => n(id + k, p[0], p[1]); m('a', P(A, 1.16)); m('', [x, z]); m('b', P(B, 1.16));
+      b.path('gravel', [to, id + 'a'], O); const T2 = (l, nm, mix) => b.path('trail', l, { name: nm, noTunnel: 1, nocarve: 1, grade: .62, hard, mix }); T2([id + 'a', P(A, .72, w), P(A, .36, -w), id], name, mix[i % 3]); T2([id, P(B, .36, w), P(B, .72, -w), id + 'b'], name + ' far side', mix[(i + 1) % 3]); b.path('dirt', [id + 'b', P(A + 1.5, 1.24), P(A + .75, 1.26), id + 'a'], { ...O, nocarve: 1 }); });
     T(['Camp2', [-520, 700], [-500, 540], 'Kitchen'], 'First Steps', 1, ['garden', 'ledge']); T(['Kitchen', [-700, 90], [-620, -140], [-800, -300], 'Gulch'], "Giant's Kitchen", 2, ['garden', 'notch', 'garden', 'slab']); T(['Hub', [70, 380], [-30, 180], 'Wall'], 'Stairway', 2, ['ledge', 'garden', 'ledge']);
     T(['Wall', [160, -230], [20, -420], [110, -600], 'Crown'], 'The Wall', 3, ['ledge', 'slab', 'notch', 'ledge']); T(['Gulch', [-720, -420], [-520, -640], [-260, -660], 'Crown'], 'Cracker Gulch', 3, ['notch', 'garden', 'ledge']); T(['Crown', [170, -980], [40, -1240], [140, -1450], 'North'], 'Whaleback', 2, ['slab', 'garden', 'slab', 'notch']); T(['Stairs', [700, 60], [520, -180], 'Mid', [260, -640], 'Crown'], 'Knife Slabs', 2, ['slab', 'ledge', 'garden']); T(['Mid', [760, -380], 'Slab'], 'Balcony', 1, ['slab', 'garden']);
   },
-  spots: [['The Crown', 'Crown'], ["Giant's Kitchen", 'Kitchen'], ['Base Camp', 'k1,1'], ['Gulch Gate', 'Gulch'], ['Slab City', 'Slab'], ['Foot of the Wall', 'Wall'], ['Whaleback End', 'North'], ['Balcony View', 'Mid']],
-  start: ['Camp2', 'Kitchen'], garages: ['k1,2', 'North'], shops: ['k1,1'],
+  spots: [['The Crown', 'Crown'], ["Giant's Kitchen", 'Kitchen'], ['Base Camp', 'k1,1'], ['Gulch Gate', 'Gulch'], ['Slab City', 'Slab'], ['Foot of the Wall', 'Wall'], ['Whaleback End', 'North'], ['Balcony View', 'Mid'], ...MOUNTS.map(m => [m[1], m[0]])],
+  start: ['k1,2', 'PG'], garages: ['k1,2', 'North'], shops: ['k1,1'],
   events: [
     { t: 'crawl', n: 'First Steps', p: ['Camp2', 'Kitchen'], v: 3.4 }, { t: 'crawl', n: 'Stairway', p: ['Hub', 'Wall'], v: 2.8 }, { t: 'crawl', n: "Giant's Kitchen", p: ['Kitchen', 'Gulch'], v: 2.8 }, { t: 'crawl', n: 'The Wall', p: ['Wall', 'Crown'], v: 2.3 }, { t: 'crawl', n: 'Cracker Gulch', p: ['Gulch', 'Crown'], v: 2.3 }, { t: 'crawl', n: 'Knife Slabs', p: ['Stairs', 'Mid', 'Crown'], v: 2.6 }, { t: 'crawl', n: 'Whaleback Descent', p: ['Crown', 'North'], v: 2.9 },
+    ...MOUNTS.map(m => ({ t: 'crawl', n: m[1], p: [m[0] + 'a', m[0], m[0] + 'b'], v: [0, 2.6, 2.3, 2][m[6]] })), { t: 'offroad', n: 'Titan Haul', p: ['PG', 'Bas', 'TitB', 'TooB'] }, { t: 'offroad', n: 'Kings Run', p: ['TooB', 'KinB', 'CitB', 'East'] },
     { t: 'crawl', n: 'Camp to Crown', p: ['Hub', 'Wall', 'Crown'], v: 2.5 }, { t: 'offroad', n: 'Haul Road Loop', p: ['Hub', 'Kitchen', 'Gulch', 'NW', 'North'] }, { t: 'trial', n: 'East Haul Trial', p: ['Hub', 'Stairs', 'Slab', 'NE'], off: 1 },
   ],
 });

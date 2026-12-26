@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { G, patch, NOISE_GLSL, sstep, clamp, fbm } from '../core/shared.js';
 import { TX } from '../core/textures.js';
 import { CS, NC, CELL, HALF, N, SURF } from './layout.js';
+/** mean brightness of each map's rock photo, as shader text */
+export const rockL = id => ({ shinkawa: '.221', redmesa: '.228', solara: '.39', ironspine: '.39' })[id] || '.294';
 export class Terrain {
   constructor(L, def) {
     this.L = L; this.def = def; this.group = new THREE.Group(); this.chunks = new Map(); this.sup = [];
@@ -49,8 +51,8 @@ export class Terrain {
         c*=mix(1.,.6,uWet*(1.-wN)); tRgh=mix(mix(.96,.93,wR),.5,uWet*(.4+.6*wD)); tRgh=mix(tRgh,.6,wN);
         c*=.76+.24*smoothstep(-.1,.45,n2.g+.2); diffuseColor.rgb=c;`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor=tRgh;'], ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float dry=mix(.3,1.,clamp(uWet+smoothstep(.75,.6,tRgh),0.,1.)); material.specularColor*=dry; material.specularColorBlended*=dry; material.specularF90=dry*.8; }'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(tNrm,0.)).xyz);']] });
-    this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02', ironspine: '.06' })[def.id], ROCKL: ({ shinkawa: '.221', redmesa: '.228', solara: '.39', ironspine: '.39' })[def.id] || '.294' }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1; if (def.offroad) this.mat.defines.CRAG = 1;
-    this.buildSplat(); for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) { const m = this.mesh(i * 96, j * 96, 96, 4, 3.2); this.group.add(m); this.sup.push(m); m.userData = { i, j }; }
+    this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02', ironspine: '.06' })[def.id], ROCKL: rockL(def.id) }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1; if (def.offroad) this.mat.defines.CRAG = 1;
+    this.buildSplat(); for (let j = 0; j < NC / 4; j++) for (let i = 0; i < NC / 4; i++) { const m = this.mesh(i * 96, j * 96, 96, 4, 3.2); this.group.add(m); this.sup.push(m); m.userData = { i, j }; }
     this.idx = {};
   }
   buildSplat() {

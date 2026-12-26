@@ -2,7 +2,7 @@
 
 Solvane, an open-world 3D driving and racing game that runs in a phone browser. Built with Three.js and Vite.
 
-50 fictional cars, six maps, 68 events, traffic, police, weather, day and night, a garage with paint, parts and tuning, and saved progress. Controls: touch, keyboard and gamepad.
+50 fictional cars, six maps, 81 events, traffic, police, weather, day and night, a garage with paint, parts and tuning, and saved progress. Controls: touch, keyboard and gamepad.
 
 ## Run it
 
@@ -33,6 +33,24 @@ Ground and collision checks: `node tools/testclimb.mjs [map] [cars]` (drives up 
 The road mesh and the physics share one height function: `Layout.ground()` with the edge profile `SKIRT` in `src/world/layout.js`. Change the shape of a road there, never in one place only.
 
 `car.html` and `glb.html` are development viewers. `glb.html` can also show reference models from `public/dev`, which are not in this repository.
+
+Climb test: `node tools/testcrawl.mjs "<cars>" [map] [drive mode]` drives the rock trails and reports time, back-offs and resets.
+
+## Off-road driving
+
+Ironspine is the rock climbing map: 8.4 km square, eleven climbing mounts, each with marked ways up and down. The other maps are 5.4 km square.
+
+The four wheel drive cars have a drive selector, top left, or `N` and `J` on a keyboard:
+
+| Mode | What it does |
+| --- | --- |
+| 2H | Rear wheels only |
+| 4H | All four wheels, for normal driving |
+| 4HLc | All four, centre locked |
+| 4LL | Low gears: slow and strong |
+| 4LLc | Low gears, everything locked: most grip on rock |
+
+Low gears can only be picked below 40 km/h. On Ironspine the game picks a mode itself until you touch the selector. The mini map is off by default: Settings, Driving, Mini map.
 
 ## Performance readout
 
