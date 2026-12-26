@@ -34,7 +34,7 @@ The road mesh and the physics share one height function: `Layout.ground()` with 
 
 `car.html` and `glb.html` are development viewers. `glb.html` can also show reference models from `public/dev`, which are not in this repository.
 
-Climb test: `node tools/testcrawl.mjs "<cars>" [map] [drive mode]` drives the rock trails and reports time, back-offs and resets.
+Climb test: `node tools/testcrawl.mjs "<cars>" "[event name]" [drive mode]` drives the rock trails and reports time, back-offs and resets.
 
 ## Off-road driving
 
