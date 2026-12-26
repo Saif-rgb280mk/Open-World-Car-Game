@@ -30,9 +30,13 @@ Tests: `node tools/testphys.mjs`, `node tools/testdrift.mjs`, `node tools/testra
 
 `car.html` and `glb.html` are development viewers. `glb.html` can also show reference models from `public/dev`, which are not in this repository.
 
+## Performance readout
+
+Shows frame rate, pixel ratio, canvas and 3D size, slip, load and suspension travel for each wheel, and the state of the sound. Turn it on in any of these ways: the ••• button then the gauge, Settings then Graphics then Performance readout, F3 on a keyboard, or `#debug` at the end of the address.
+
 ## Known limits
 
-- Frame rate has not been measured on a real phone. If it stutters, set Graphics to Low.
+- Frame rate has not been measured on a real phone. Settings, Graphics, Quality has Automatic, Low, High and Ultra.
 - Tilt steering needs a host that allows the motion sensor.
 - It is not installable as an app yet.
 

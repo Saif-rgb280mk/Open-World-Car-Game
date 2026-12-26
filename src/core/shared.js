@@ -36,6 +36,14 @@ varying float vFogDepth; varying vec3 vFogW;
 SC.fog_fragment = `#ifdef USE_FOG
 gl_FragColor.rgb = atmFog(gl_FragColor.rgb, vFogW);
 #endif`;
+// Shadow edges: three.js rotates five samples by per-pixel noise, which shows as a dotted pattern on a sharp phone screen. This is a noise-free
+// 5x5 tent filter in nine hardware-filtered reads, and the shadow area fades out at its border instead of ending in a line.
+{ const S = SC.shadowmap_pars_fragment, a = S.search(/vec2 texelSize\s*=[^;]*;\s*vec2 radius\s*=[^;]*;[^{}]*?float phi/), b = S.indexOf(') * 0.2;', a); if (a < 0 || b < 0) console.warn('shadow filter: three.js changed, using its default'); else SC.shadowmap_pars_fragment = S.slice(0, a) + `vec2 pt = shadowCoord.xy*shadowMapSize, bs = floor(pt+.5); float sx = pt.x+.5-bs.x, sy = pt.y+.5-bs.y; bs = (bs-.5)/shadowMapSize; vec2 tx = 1./shadowMapSize; float sz = shadowCoord.z;
+  vec3 wu = vec3(4.-3.*sx,7.,1.+3.*sx), wv = vec3(4.-3.*sy,7.,1.+3.*sy), ou = vec3((3.-2.*sx)/wu.x-2.,(3.+sx)/wu.y,sx/wu.z+2.), ov = vec3((3.-2.*sy)/wv.x-2.,(3.+sy)/wv.y,sy/wv.z+2.);
+  #define SHT(i,j) wu[i]*wv[j]*texture(shadowMap,vec3(bs+vec2(ou[i],ov[j])*tx,sz))
+  shadow = (SHT(0,0)+SHT(1,0)+SHT(2,0)+SHT(0,1)+SHT(1,1)+SHT(2,1)+SHT(0,2)+SHT(1,2)+SHT(2,2))/144.;
+  #undef SHT
+  vec2 eb = abs(shadowCoord.xy-.5)*2.; shadow = mix(shadow,1.,smoothstep(.86,1.,max(eb.x,eb.y)));` + S.slice(b + 8); }
 THREE.Material.prototype.onBeforeCompile = function (s) { Object.assign(s.uniforms, G); };
 export const LAMP_GLSL = `uniform vec4 uLamps[4]; uniform vec3 uLampCol;
 void lampLight(vec3 N,vec3 wp,vec3 alb,inout vec3 df,inout vec3 sp){ vec3 V=normalize(cameraPosition-wp); for(int i=0;i<4;i++){ vec3 d=uLamps[i].xyz-wp; float r2=dot(d,d); vec3 l=d/sqrt(r2+.01); float at=uLamps[i].w/(1.+r2*.018); df+=alb*uLampCol*at*(max(dot(N,l),0.)*2.1+.26*(.75-.25*N.y)); sp+=uLampCol*at*(pow(max(dot(N,normalize(l+V)),0.),240.)*8.+pow(max(dot(N,normalize(l+V)),0.),24.)*.16); } }`;
