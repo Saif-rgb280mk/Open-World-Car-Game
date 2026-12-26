@@ -11,7 +11,9 @@ class TCar extends Body { constructor(id, col) { const c = CAR[id]; super(c.kg, 
 export class Traffic {
   constructor(world, scene) { this.w = world; this.L = world.L; this.scene = scene; this.cars = []; this.max = 0; this.den = 1; this.tick = 0; this.pool = KIND[world.def.arch] || KIND[world.def.id === 'shinkawa' ? 'jp' : 'camp']; this.edges = this.L.edges.filter(e => e.T.lanes > 0 && e.len > 30); this.on = true; this.parked(); }
   parked() { const P = this.w.props.parked || []; this.pk = P.map(p => ({ ...p, m: null })); this.pcs = []; }
-  setMax(n) { this.max = n; }
+  setMax(n, fine = 6) { this.max = n; this.nf = fine; }
+  /** the nearest few cars get the fine model */
+  detail(px, pz) { const A = []; for (const c of this.cars) if (c.live) A.push([Math.hypot(c.x - px, c.z - pz) - (c.model.fn ? 6 : 0), c.model]); for (const p of this.pk) if (p.m) A.push([Math.hypot(p.x - px, p.z - pz) - (p.m.fn ? 6 : 0), p.m]); A.sort((a, b) => a[0] - b[0]); A.forEach(([d, m], i) => m.fine(i < (this.nf ?? 6) && d < 60)); }
   lanePos(c, o) { at(c.e, c.rev ? c.e.len - c.s : c.s, o); if (c.rev) { o.dx = -o.dx; o.dz = -o.dz; o.gy = -o.gy; } const la = this.laneOff(c); o.x += -o.dz * la; o.z += o.dx * la; return o; }
   laneOff(c) { const T = c.e.T, w = T.hw / T.lanes; const l = Math.min(c.lane, T.lanes - 1); return w * (l + .5) * (T.lanes > 1 ? .93 : .92); }
   spawn(px, pz, dir, min, max, police) { for (let k = 0; k < 14; k++) { const e = this.edges[Math.random() * this.edges.length | 0]; const s = Math.random() * e.len, p = at(e, s, {}); const d = Math.hypot(p.x - px, p.z - pz); if (d < min || d > max) continue; if (s < trim(e.a) + 4 || s > e.len - trim(e.b) - 4) continue; const c = this.free(police); c.e = e; c.rev = Math.random() < .5; c.s = c.rev ? e.len - s : s; c.lane = Math.random() * e.T.lanes | 0; c.mode = 0; c.loose = 0; this.lanePos(c, p); if (this.cars.some(o => o.live && o !== c && Math.hypot(o.x - p.x, o.z - p.z) < 14)) { c.live = false; continue; } c.x = p.x; c.y = p.y; c.z = p.z; c.yaw = Math.atan2(p.dx, p.dz); c.vt = e.T.v * (.8 + Math.random() * .3); c.v = c.vt * .8; c.next = null; c.live = true; c.wait = 0; c.off = 0; c.r = 0; c.hits = 0; c.haz = 0; c.model.root.visible = true; this.pose(c, 0, true); return c; } return null; }
@@ -20,7 +22,7 @@ export class Traffic {
   update(dt, px, pz, dx, dz, others, A) {
     this.tick++; const want = this.on ? Math.round(this.max * this.den) : 0; let live = 0; for (const c of this.cars) if (c.live) { const d = Math.hypot(c.x - px, c.z - pz); c.d = d; if (d > 430 || (d > 200 && (c.x - px) * dx + (c.z - pz) * dz < -60) || (!this.on && d > 90)) { c.live = false; c.model.root.visible = false; } else live++; } const first = this.fresh; if (live < want) for (let i = 0; i < (first ? want : 1); i++) this.spawn(px, pz, null, first ? 40 : 170, 400, false); this.fresh = false;
     for (let i = 0; i < this.cars.length; i++) { const c = this.cars[i]; if (!c.live) continue; if (c.loose > 0) this.slide(c, dt); else this.drive(c, dt, i, others, A); this.pose(c, dt); }
-    if (this.tick % 20 === 0) this.updParked(px, pz);
+    if (this.tick % 20 === 0) this.updParked(px, pz); if (this.tick % 10 === 5) this.detail(px, pz);
   }
   drive(c, dt, i, others, A) {
     const p = c.p, e = c.e, T = e.T; const n = c.rev ? e.a : e.b; const end = e.len - trim(n); if (!c.next && c.s > end - 60) this.pickNext(c);

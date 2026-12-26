@@ -4,9 +4,9 @@ import { G, clamp } from './shared.js';
 /** the canvas is always drawn at the device pixel ratio, capped here; `scale` only shrinks the 3D scene, never the output */
 export const MAX_DPR = 2;
 export const PRESETS = {
-  low: { name: 'Low', scale: 0.75, msaa: 0, shadow: 1536, shadowR: 55, ssr: 0, ao: 0, rays: 0, bloom: 4, grass: 3500, view: 0.65, envRes: 0, carDetail: 1, traffic: 10, peds: 10, clouds: 0, sharp: .7 },
-  high: { name: 'High', scale: 1, msaa: 4, shadow: 2560, shadowR: 72, ssr: 16, ao: 1, rays: 1, bloom: 5, grass: 16000, view: 1, envRes: 128, carDetail: 1, traffic: 18, peds: 24, clouds: 1, sharp: .45 },
-  ultra: { name: 'Ultra', scale: 1, msaa: 4, shadow: 4096, shadowR: 100, ssr: 28, ao: 1, rays: 1, bloom: 6, grass: 30000, view: 1.35, envRes: 160, carDetail: 1, traffic: 26, peds: 40, clouds: 1, sharp: .4 },
+  low: { name: 'Low', scale: 0.75, msaa: 0, shadow: 1536, shadowR: 55, ssr: 0, ao: 0, rays: 0, bloom: 4, grass: 3500, view: 0.65, envRes: 0, carDetail: 1, traffic: 10, fine: 3, peds: 10, clouds: 0, sharp: .7 },
+  high: { name: 'High', scale: 1, msaa: 4, shadow: 2560, shadowR: 72, ssr: 16, ao: 1, rays: 1, bloom: 5, grass: 16000, view: 1, envRes: 128, carDetail: 1, traffic: 18, fine: 7, peds: 24, clouds: 1, sharp: .45 },
+  ultra: { name: 'Ultra', scale: 1, msaa: 4, shadow: 4096, shadowR: 100, ssr: 28, ao: 1, rays: 1, bloom: 6, grass: 30000, view: 1.35, envRes: 160, carDetail: 1, traffic: 26, fine: 12, peds: 40, clouds: 1, sharp: .4 },
 };
 /** what Automatic adds to High when the phone has measured headroom */
 export const PLUS = { name: 'High+', shadow: 3072, shadowR: 80, ssr: 26, bloom: 6, grass: 26000, view: 1.2, peds: 32, traffic: 22 };
@@ -65,7 +65,7 @@ export class Gfx {
       if(uAO>.5){float a=texture2D(tAO,uv).r;col*=mix(a,1.,clamp(dot(col,vec3(.2)),0.,.6));}
       if(uBlur>.001){vec3 s=col;float w=1.;float amt=uBlur*smoothstep(.03,.4,e);float j=h(uv+fract(uTime));for(int i=1;i<7;i++){vec2 u=uv-c*amt*(float(i)-j)/7.;s+=texture2D(tCol,u).rgb;w+=1.;}col=s/w;}
       if(uCA>.001){col.r=mix(col.r,texture2D(tCol,uv-c*e*uCA).r,.8);col.b=mix(col.b,texture2D(tCol,uv+c*e*uCA).b,.8);}
-      vec3 bl=texture2D(tBloom,uv).rgb;col+=bl*uBloom;if(uRays>.0)col+=texture2D(tRays,uv).rgb;
+      vec3 bl=texture2D(tBloom,uv).rgb;col+=bl*uBloom;if(uRays>.0){vec2 o=px*3.;col+=(texture2D(tRays,uv+o).rgb+texture2D(tRays,uv-o).rgb+texture2D(tRays,uv+vec2(o.x,-o.y)).rgb+texture2D(tRays,uv+vec2(-o.x,o.y)).rgb+texture2D(tRays,uv+vec2(o.x*2.,0.)).rgb+texture2D(tRays,uv-vec2(o.x*2.,0.)).rgb+texture2D(tRays,uv+vec2(0.,o.y*2.)).rgb+texture2D(tRays,uv-vec2(0.,o.y*2.)).rgb)*.125;}
       col=tm(col);
       col=pow(col,vec3(1./2.2));
       col=clamp(col,0.,1.);col=mix(col,col*col*(3.-2.*col),.34);float l=dot(col,vec3(.299,.587,.114));col=mix(vec3(l),col,uSat);
