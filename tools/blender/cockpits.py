@@ -18,7 +18,7 @@ C = {
  # ── japanese ──
  'ryuR35':    dict(dash='driver', cl='trio', wh='gt', vt='round', tr='carbon', a=0x18181a, b=0x18181a, c=0x2a2a2d, st=0x9a9a9c, k=0xf0f0f0, sc=[.17, .11, 'gauges', 'in'], sh='dct', knobs=3),
  'ryuR34':    dict(dash='jdm', cl='r34', wh='round3', vt='rect', tr='alu', a=0x202023, b=0x1b1b1e, c=0x26262a, st=0x707076, k=0xf2f2ee, sc=[.125, .08, 'gauges', 'top'], sh='manual', shk='ti', knobs=3, radio=1),
- 'sora5':     dict(dash='sport', cl='one', wh='gt', vt='rect', tr='carbon', a=0x17171a, b=0x17171a, c=0x1d1d20, st=0xe6b800, k=0xffd23a, sc=[.225, .088, 'nav', 'float'], sh='dct', knobs=2, dialface=0x111214),
+ 'sora5':     dict(dash='sport', cl='one', wh='gt', vt='turbine', tr='carbon', a=0x17171a, b=0x1b1b1e, c=0xc08a06, st=0xffcf1a, k=0xffd23a, sued=1, mark=0xf2c200, rim='led', toggles=5, flip=1, pods=1, sc=[.225, .088, 'nav', 'float'], sh='dct', knobs=2, dialface=0xe8b400),
  'sora4':     dict(dash='cocoon', cl='trio', wh='sport3', vt='rect', tr='dark', a=0x232326, b=0x1c1c1f, c=0x26262a, st=0x5a5a60, k=0xff9a3c, sh='manual', shk='ball', knobs=3, radio=1),
  'hayaFD':    dict(dash='cocoon', cl='five', wh='dish', vt='round', tr='dark', a=0x1b1b1d, b=0x19191b, c=0x6a0f12, st=0xb01818, k=0xffb060, sh='manual', shk='ball', knobs=3, radio=1),
  'kazeNS':    dict(dash='slim', cl='five', wh='sport3', vt='slim', tr='dark', a=0x1c1c1e, b=0x18181a, c=0x242427, st=0x505054, k=0xffa040, sh='manual', shk='ti', knobs=2, radio=1),
@@ -43,7 +43,7 @@ C = {
  'stahl73':   dict(dash='klassik', cl='five', wh='classic', vt='none', tr='dark', a=0x19191a, b=0x1c1c1c, c=0x222222, st=0x3a3a3a, hl=0xd0ccc0, k=0xf0f0e8, ring=0x2a2a2a, sh='manual', shk='long', radio=2, thin=1, chrome=1),
  'cinque':    dict(dash='retro5', cl='mono', wh='gt', vt='round', tr='paint', a=0x1c1c1e, b=0x222224, c=0x8a1410, st=0xd82018, k=0xffb050, ring=0xd0d4d8, sc=[.155, .092, 'media', 'in'], sh='highman', boost=1, hl=0xc8c4ba),
  'golf':      dict(dash='panel2', cl='dig', wh='gt', vt='rect', tr='gloss', a=0x1a1a1c, b=0x1c1c1f, c=0x222226, st=0xd01818, k=0xff5a50, sc=[.225, .125, 'nav', 'tilt'], sh='nub', am=0xe01818, hl=0x2a2a2d),
-    'ohm':       dict(dash='ev', cl='holo', wh='halo', vt='none', tr='alu', a=0xb9bcbd, b=0x2a2d30, c=0xc6c8c8, st=0x22d8d0, hl=0x202428, k=0x58f0e0, sh='none', am=0x38f0e0, clear=1),
+    'ohm':       dict(dash='ev', cl='holo', wh='halo', vt='none', tr='alu', a=0xb9bcbd, b=0x2a2d30, c=0xc6c8c8, st=0x22d8d0, hl=0x202428, k=0x58f0e0, sh='none', am=0x38f0e0, clear=1, open=1),
  # ── race ──
  'vgt3':      dict(dash='race', cl='race', wh='race', vt='hose', tr='carbon', a=0x121214, b=0x101012, c=0x181818, st=0x8a1010, k=0xff4a30, sued=1, sw=12, sh='none', bare=0x5a5c5e),
  'bgt4':      dict(dash='raceroad', cl='race', wh='race', vt='hose', tr='carbon', a=0x141416, b=0x121214, c=0x181818, st=0x2a6ad8, k=0x6ab0ff, sued=1, sw=8, sh='none', bare=0xb8bab8),

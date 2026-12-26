@@ -43,19 +43,19 @@ class Cab:
             else:
                 # the outer skin folds at gutters and shut lines; relaxing the mesh with its window edges held gives a clean lining
                 bk = np.array([t for r, L in s.G.items() if r not in GL for t in L if min(dom[i][1] for i in t) > 7.9])
-                hold = {i for r in GL for t in s.G.get(r, []) for i in t}; lin = relax(f, ev(dom, ins), hold); bck = relax(bk, ev(dom, .009), hold)
+                hold = {i for r in GL for t in s.G.get(r, []) for i in t}; lin = relax(f, ev(dom, ins), hold); bck = relax(bk, ev(dom, .009), hold); sh_ = np.unique(f); D_ = ax(lin[sh_]) - lin[sh_]; bck[sh_] = lin[sh_] - D_ / np.linalg.norm(D_, axis=1)[:, None] * .010 # the backing follows the lining, always behind it
                 u, r = np.unique(bk, return_inverse=True); V = bck[u].copy(); V[:, 0] *= sg; M.add(V, r.reshape(-1, 3), 'pl', 'open', (0, s.ey - .15, s.ez))
             for sel, m in ((mid > 10.95, 'hl'), (mid <= 10.95, 'hl' if not s.race and s.k['hl'] > 0x202022 else 'pl')):
                 if not sel.any(): continue
                 q = f[sel]; u, r = np.unique(q, return_inverse=True); V = lin[u].copy(); V[:, 0] *= sg; mm = 'bare' if s.race else m; M.add(V, r.reshape(-1, 3), mm, 'open', (0, s.ey - .15, s.ez))
-            for r in GL:
+            for r in GL if not s.k.get('open') else ('gl_front',):
                 for lp in ck.boundary_loops(dom, s.G.get(r, [])):
                     lp = np.array(lp); A, B = ev(dom[lp], .006), ev(dom[lp], ins); keep = ~((np.abs(A[:, 0]) < 2e-3) & (np.abs(np.roll(A, -1, 0)[:, 0]) < 2e-3)); A[:, 0] *= sg; B[:, 0] *= sg; n = len(lp); V = np.vstack([A, B]); c = A.mean(0); F = [x for i in range(n) if keep[i] for x in ((i, (i + 1) % n, n + (i + 1) % n), (i, n + (i + 1) % n, n + i))]; ref = c * [1, 1, 1]
                     M.add(V, F, 'pl', 'open', c)
         # closed tub below the waist, floor
         n = len(s.W); R = np.vstack([s.W, s.W[::-1] * [-1, 1, 1]])[::3]; zF = s.zg(0) + .12; rows = []; y0 = s.fl
         for t in (0, .06, .3, .7, 1): q = R.copy(); q[:, 1] = lerp(R[:, 1] + .012, y0, t); q[:, 0] *= 1 - .02 * t; q[:, 2] += .05 * (q[:, 2] > s.zc) * min(1, t * 8); rows.append(q)
-        if s.k.get('clear'): M.sec = 'clr'; M.loft(np.array(rows), 'cs', closed_v=True); M.sec = 'cab'
+        if s.k.get('clear'): pass # nothing below the waist but the clear skin
         else: M.loft(np.array(rows), 'bare' if s.race else 'cr', closed_v=True)
         q = rows[-1]; M.add(np.vstack([q, [[0, y0, 0]]]), [(i, (i + 1) % len(q), len(q)) for i in range(len(q))], 'cb' if s.race else 'cr', 'open')
         # rear shelf behind the seats
@@ -79,6 +79,7 @@ class Cab:
                 G.append([q(z, yy, d) for d, yy in R])
             G = np.array(G); parts = [(0, 4, 'bare'), (4, 9, 'cb')] if race else [(0, 6, 'a'), (6, 7, 'pl'), (7, 9, 'c'), (9, 14, 'b'), (14, 15, 'pl'), (15, 18, 'b')]
             if k.get('clear'): parts = [(0, 6, 'a'), (6, 7, 'pl'), (7, 9, 'cg'), (9, 14, 'c'), (14, 18, 'cg')]
+            if k.get('clear'): parts = parts[:3]
             for i, j, m in parts: M.sec = 'clr' if m == 'cg' else 'cab'; M.loft(G[:, i:j + 1] if j < G.shape[1] else G[:, i:], m, ref=(0, s.ey - .3, s.ez + .1))
             M.sec = 'cab'
             if race: M.tube([q(s.ez + .3, s.arm + .08, .04), q(s.ez + .3, s.arm + .07, .06), q(s.ez + .12, s.arm + .07, .06), q(s.ez + .12, s.arm + .08, .04)], 1, 'mk', sec=[(.012, .002), (-.012, .002), (-.012, -.002), (.012, -.002)]); continue

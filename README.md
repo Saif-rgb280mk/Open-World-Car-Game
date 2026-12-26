@@ -2,7 +2,7 @@
 
 Solvane, an open-world 3D driving and racing game that runs in a phone browser. Built with Three.js and Vite.
 
-50 fictional cars, five maps, 58 events, traffic, police, weather, day and night, a garage with paint, parts and tuning, and saved progress. Controls: touch, keyboard and gamepad.
+50 fictional cars, six maps, 68 events, traffic, police, weather, day and night, a garage with paint, parts and tuning, and saved progress. Controls: touch, keyboard and gamepad.
 
 ## Run it
 

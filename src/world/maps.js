@@ -1,4 +1,4 @@
-// The five worlds. Each is its own geography, road network, architecture, flora, climate and event list.
+// The six worlds. Each is its own geography, road network, architecture, flora, climate and event list.
 import { clamp, lerp, sstep, noise, fbm, ridge } from '../core/shared.js';
 import { SURF } from './layout.js';
 const f = (x, z, s, o = 5) => fbm(x / s + 37.2, z / s + 11.7, o), r = (x, z, s, o = 5) => ridge(x / s + 5.3, z / s + 71.1, o);
@@ -173,3 +173,33 @@ MAPS.push({
   ],
 });
 const FL5 = [[510, 885, 150, 24], [-1700, -500, 60, 40], [1500, 1650, 60, 14]];
+
+/* 6 ───────────── IRONSPINE: rock-climbing country */
+MAPS.push({
+  id: 'ironspine', name: 'Ironspine', sub: 'Rock climbing', env: 'Boulders, ledges, slabs, steep climbs',
+  desc: 'Low gear and a steady foot. Rock trails climb from camp to the Crown over ledges, slabs and boulder fields. Bring something tall with four driven wheels.',
+  climate: { clear: 8, cloudy: 3, rain: 1 }, startHour: 9.6, arch: 'camp', flora: ['pine', 'scrub', 'dead'], tint: { grass: [.98, .92, .7], rock: [.76, .65, .55], sand: [.66, .55, .43] }, water: -60, dry: 1, sea: [.05, .1, .1], snowLine: 999, offroad: 1,
+  parks: [['Camp2', 62], ['Kitchen', 70], ['Slab', 70], ['Crown', 46], ['North', 60]],
+  base(x, z) {
+    let h = 64 + 26 * f(x, z, 760, 4) + 6 * f(x, z, 120, 3) + 5 * r(x, z, 74, 3); const w = 90 * f(x, z, 420, 3); const cr = Math.hypot(x * .95, z + 760) + w; h += sstep(1000, 90, cr) * 165 + sstep(1050, 300, cr) * 70 * r(x, z, 520, 5);
+    h += sstep(1300, 2350, Math.hypot(x, z) + w) * (40 + 330 * r(x, z, 1150, 6)); const fin = f(x, z, 230, 3); h += 34 * sstep(.1, .2, fin) + 22 * sstep(.24, .3, fin);
+    const gl = Math.abs(x + 1010 + 120 * Math.sin(z / 260)) + 30 * f(x, z, 110, 2); h -= sstep(120, 30, gl) * sstep(700, 200, Math.abs(z + 250)) * 34;
+    for (const [cx, cz, R, y] of FL6) h = lerp(h, y, rad(x, z, cx, cz, R, 130)); return h;
+  },
+  surf(x, z, h, L) { return L.slope(x, z) > .42 ? S.rock : f(x, z, 90, 3) > .02 ? S.dirt : S.sand; },
+  roads(b) {
+    b.grid({ id: 'k', xs: [-90, 0, 90], zs: [900, 985, 1070], y: 66, style: 'camp' }); const n = (...a) => b.node(...a); const T = (l, name, hard, mix) => { const e0 = b.edges.length; b.path('trail', l, { name, noTunnel: 1, nocarve: 0 }); for (const e of b.edges.slice(e0)) { e.hard = hard; e.mix = mix; } };
+    n('Hub', 0, 600); n('Camp2', -420, 860); n('Kitchen', -640, 330); n('Stairs', 620, 380); n('Gulch', -1040, -260); n('Slab', 1120, -220); n('Wall', 60, -40); n('Crown', 0, -760); n('North', 60, -1640); n('NW', -950, -1330); n('NE', 980, -1330); n('East', 2300, 700); n('Mid', 480, -420);
+    b.path('gravel', ['k1,0', [0, 760], 'Hub'], { name: 'Camp road' }); b.path('gravel', ['Hub', [-260, 520], 'Kitchen', [-900, 120], 'Gulch', [-1180, -760], 'NW', [-440, -1600], 'North'], { name: 'Haul road west', noTunnel: 1 }); b.path('gravel', ['Hub', [280, 520], 'Stairs', [950, 180], 'Slab', [1260, -760], 'NE', [520, -1600], 'North'], { name: 'Haul road east', noTunnel: 1 });
+    b.path('rural', ['k2,1', [360, 980], [900, 900], [1500, 820], 'East'], { name: 'Camp highway' }); b.path('gravel', ['k0,1', [-240, 960], 'Camp2'], {});
+    T(['Camp2', [-520, 700], [-500, 540], 'Kitchen'], 'First Steps', 1, ['garden', 'ledge']); T(['Kitchen', [-700, 90], [-620, -140], [-800, -300], 'Gulch'], "Giant's Kitchen", 2, ['garden', 'notch', 'garden', 'slab']); T(['Hub', [70, 380], [-30, 180], 'Wall'], 'Stairway', 2, ['ledge', 'garden', 'ledge']);
+    T(['Wall', [160, -230], [20, -420], [110, -600], 'Crown'], 'The Wall', 3, ['ledge', 'slab', 'notch', 'ledge']); T(['Gulch', [-720, -420], [-520, -640], [-260, -660], 'Crown'], 'Cracker Gulch', 3, ['notch', 'garden', 'ledge']); T(['Crown', [170, -980], [40, -1240], [140, -1450], 'North'], 'Whaleback', 2, ['slab', 'garden', 'slab', 'notch']); T(['Stairs', [700, 60], [520, -180], 'Mid', [260, -640], 'Crown'], 'Knife Slabs', 2, ['slab', 'ledge', 'garden']); T(['Mid', [760, -380], 'Slab'], 'Balcony', 1, ['slab', 'garden']);
+  },
+  spots: [['The Crown', 'Crown'], ["Giant's Kitchen", 'Kitchen'], ['Base Camp', 'k1,1'], ['Gulch Gate', 'Gulch'], ['Slab City', 'Slab'], ['Foot of the Wall', 'Wall'], ['Whaleback End', 'North'], ['Balcony View', 'Mid']],
+  start: ['Camp2', 'Kitchen'], garages: ['k1,2', 'North'], shops: ['k1,1'],
+  events: [
+    { t: 'crawl', n: 'First Steps', p: ['Camp2', 'Kitchen'], v: 3.4 }, { t: 'crawl', n: 'Stairway', p: ['Hub', 'Wall'], v: 2.8 }, { t: 'crawl', n: "Giant's Kitchen", p: ['Kitchen', 'Gulch'], v: 2.8 }, { t: 'crawl', n: 'The Wall', p: ['Wall', 'Crown'], v: 2.3 }, { t: 'crawl', n: 'Cracker Gulch', p: ['Gulch', 'Crown'], v: 2.3 }, { t: 'crawl', n: 'Knife Slabs', p: ['Stairs', 'Mid', 'Crown'], v: 2.6 }, { t: 'crawl', n: 'Whaleback Descent', p: ['Crown', 'North'], v: 2.9 },
+    { t: 'crawl', n: 'Camp to Crown', p: ['Hub', 'Wall', 'Crown'], v: 2.5 }, { t: 'offroad', n: 'Haul Road Loop', p: ['Hub', 'Kitchen', 'Gulch', 'NW', 'North'] }, { t: 'trial', n: 'East Haul Trial', p: ['Hub', 'Stairs', 'Slab', 'NE'], off: 1 },
+  ],
+});
+const FL6 = [[0, 985, 190, 66], [-420, 860, 100, 68], [0, -760, 60, 262], [1120, -220, 90, 84], [-640, 330, 90, 74], [60, -1640, 80, 92]];

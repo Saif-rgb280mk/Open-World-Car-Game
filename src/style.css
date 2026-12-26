@@ -60,3 +60,5 @@ table{border-collapse:collapse;width:100%;font-size:17px}td,th{padding:6px 8px 6
 #c{image-rendering:auto}.mm,.sd canvas,.mp canvas{image-rendering:auto}#dbg{position:fixed;z-index:4;left:calc(var(--sl) + min(var(--vs)*.31,210px) + 8px);top:var(--st);margin:0;padding:5px 8px;background:rgba(10,12,11,.66);color:#dfe8dc;font:9px/1.25 ui-monospace,Menlo,Consolas,monospace;white-space:pre;pointer-events:none}#dbg[hidden]{display:none}
 
 .incar .sd{transform:translateX(-50%) scale(.62);transform-origin:50% 100%;opacity:.9}
+
+.ver{position:absolute;right:calc(var(--sr) + 2px);top:calc(var(--st, 10px) + 52px);font-size:13px;color:#dcdad1;opacity:.75;text-shadow:0 1px 3px #000}

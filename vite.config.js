@@ -1,2 +1,4 @@
-import { defineConfig } from 'vite';
-export default defineConfig({ base: './', build: { target: 'es2020', chunkSizeWarningLimit: 4000, assetsInlineLimit: 200000, rolldownOptions: { output: { entryFileNames: 'assets/game.js', assetFileNames: 'assets/game[extname]' } } }, server: { port: 5199 } });
+import { defineConfig } from 'vite'; import fs from 'node:fs';
+const V = Date.now().toString(36); // build number: file addresses carry it, and version.json lets an open copy see that a newer one exists
+const stamp = { name: 'stamp', apply: 'build', transformIndexHtml: h => h.replace(/(assets\/game\.(?:js|css))/g, '$1?v=' + V), generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ v: V }) }); } };
+export default defineConfig(({ command }) => ({ base: './', plugins: [stamp], define: { __V__: JSON.stringify(command === 'build' ? V : 'dev') }, build: { target: 'es2020', chunkSizeWarningLimit: 4000, assetsInlineLimit: 200000, rolldownOptions: { output: { entryFileNames: 'assets/game.js', assetFileNames: i => /css$/.test(i.names?.[0] || i.name || '') ? 'assets/game[extname]' : '[name][extname]' } } }, server: { port: 5199 } }));

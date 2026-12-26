@@ -1,12 +1,12 @@
 // Road graph + terrain heightfield. Pure data (no rendering) so physics, AI and rendering share one truth.
-import { clamp, lerp, sstep, rng, noise, fbm } from '../core/shared.js';
+import { top } from './rocks.js'; import { clamp, lerp, sstep, rng, noise, fbm } from '../core/shared.js';
 export const CS = 192, NC = 28, CELL = 8, HALF = CS * NC / 2, N = NC * 24 + 1;
 export const SURF = { asphalt: 0, gravel: 1, dirt: 2, grass: 3, sand: 4, snow: 5, mud: 6, rock: 7, walk: 8, water: 9 };
 export const RT = { // hw half width, lanes per direction, speed limit (m/s), st: shader style, grade max
   avenue: { hw: 11, lanes: 2, v: 17, st: 1, grade: .06, lamps: 1 }, street: { hw: 7, lanes: 1, v: 13, st: 2, grade: .06, lamps: 1 },
   highway: { hw: 9.5, lanes: 2, v: 28, st: 3, grade: .07, rail: 1 }, express: { hw: 9, lanes: 2, v: 27, st: 3, grade: .07, rail: 1, lamps: 1 },
   rural: { hw: 5, lanes: 1, v: 20, st: 4, grade: .09 }, mountain: { hw: 5.2, lanes: 1, v: 17, st: 5, grade: .115, rail: 1, ba: 19, ta: 30, sm: 60 },
-  gravel: { hw: 4.6, lanes: 1, v: 13, st: 10, surf: 1, grade: .15, ba: 24, ta: 40, sm: 45 }, dirt: { hw: 4, lanes: 0, v: 10, st: 11, surf: 2, grade: .2, ba: 40, ta: 60, sm: 25 }, mud: { hw: 4, lanes: 0, v: 8, st: 12, surf: 6, grade: .22, ba: 40, ta: 60, sm: 20 },
+  gravel: { hw: 4.6, lanes: 1, v: 13, st: 10, surf: 1, grade: .15, ba: 24, ta: 40, sm: 45 }, dirt: { hw: 4, lanes: 0, v: 10, st: 11, surf: 2, grade: .2, ba: 40, ta: 60, sm: 25 }, mud: { hw: 4, lanes: 0, v: 8, st: 12, surf: 6, grade: .22, ba: 40, ta: 60, sm: 20 }, trail: { hw: 4.4, lanes: 0, v: 3, st: 11, surf: 2, grade: .44, ba: 90, ta: 900, sm: 12 },
 };
 const SEG = 6;
 export class Layout {
@@ -139,7 +139,7 @@ export class Layout {
   }
   /** crawlable boulders and earth ramps: shared by physics (here) and drawing (props) */
   addRock(o) { this.rocks = this.rocks || new Map(); const R = o.L ? Math.hypot(o.L, o.W) / 2 + .5 : o.r; for (let i = Math.floor((o.x - R) / 6); i <= Math.floor((o.x + R) / 6); i++) for (let j = Math.floor((o.z - R) / 6); j <= Math.floor((o.z + R) / 6); j++) { const k = i * 8192 + j, b = this.rocks.get(k); b ? b.push(o) : this.rocks.set(k, [o]); } return o; }
-  rockTop(x, z, g) { const b = this.rocks.get(Math.floor(x / 6) * 8192 + Math.floor(z / 6)); let h = -1e9; this.rockKind = 0; if (b) for (const o of b) { const dx = x - o.x, dz = z - o.z; if (o.L) { const u = (dx * o.dx + dz * o.dz) / o.L + .5, v = Math.abs(dx * o.dz - dz * o.dx) / o.W * 2; if (u < 0 || u > 1 || v > 1) continue; const t = u < .82 ? u / .82 : 1; const y = o.y + o.h * t * t * (1.9 - .9 * t) * Math.min(1, (1 - v) * 5 + .05); if (y > h) { h = y; this.rockKind = 2; } } else { const q = 1 - (dx * dx + dz * dz) / (o.r * o.r); if (q > 0) { const y = o.y + o.h * Math.sqrt(q); if (y > h) { h = y; this.rockKind = 7; } } } } return h; }
+  rockTop(x, z, g) { const b = this.rocks.get(Math.floor(x / 6) * 8192 + Math.floor(z / 6)); let h = -1e9; this.rockKind = 0; if (b) for (const o of b) { const dx = x - o.x, dz = z - o.z; if (o.L) { const u = (dx * o.dx + dz * o.dz) / o.L + .5, v = Math.abs(dx * o.dz - dz * o.dx) / o.W * 2; if (u < 0 || u > 1 || v > 1) continue; const t = u < .82 ? u / .82 : 1; const y = o.y + o.h * t * t * (1.9 - .9 * t) * Math.min(1, (1 - v) * 5 + .05); if (y > h) { h = y; this.rockKind = 2; } } else if (o.m) { if (dx * dx + dz * dz < o.r * o.r) { const y = o.y + (o.gx || 0) * dx + (o.gz || 0) * dz + o.H * top(o.m, (dx * o.c - dz * o.s) / o.R, (dx * o.s + dz * o.c) / o.R); if (y > h) { h = y; this.rockKind = 7; } } } else { const q = 1 - (dx * dx + dz * dz) / (o.r * o.r); if (q > 0) { const y = o.y + o.h * Math.sqrt(q); if (y > h) { h = y; this.rockKind = 7; } } } } return h; }
   slope(x, z) { const e = 6; return Math.hypot(this.terrain(x + e, z) - this.terrain(x - e, z), this.terrain(x, z + e) - this.terrain(x, z - e)) / (2 * e); }
   surfAt(x, z, h) { return this.def.surf(x, z, h, this); }
   /** Dijkstra: returns list of {e, rev} */
@@ -149,6 +149,8 @@ export class Layout {
     if (!prev.has(b) && a !== b) return null; const out = []; let c = b; while (c !== a) { const p = prev.get(c); out.push({ e: p.e, rev: p.e.b !== c }); c = p.n; } return out.reverse();
   }
   /** Build smooth drivable polyline for a list of node names/objects */
+  /** the line of an event: rock climbs stay on the trails */
+  line(e, closed) { return this.polyline(e.p, closed, e.t === 'crawl' ? q => q.type === 'trail' : undefined); }
   polyline(list, closed, filter) {
     const ns = list.map(n => typeof n === 'string' ? this.byName[n] : n); const P = []; if (closed) ns.push(ns[0]);
     for (let i = 0; i < ns.length - 1; i++) { const r = this.route(ns[i], ns[i + 1], filter) || this.route(ns[i], ns[i + 1]); if (!r) { console.warn('no route', list[i], list[i + 1]); continue; } for (const { e, rev } of r) { const S = rev ? [...e.S].reverse() : e.S; S.forEach((s, k) => { if (k === 0 && P.length) return; P.push({ x: s.x, y: s.y, z: s.z, hw: e.T.hw, k: s.k, surf: e.T.surf || 0, city: !!e.city }); }); } }

@@ -18,12 +18,18 @@ export class Terrain {
           float ks=.082, kb=.0193; vec3 a=texture2D(tR,wp.zy*ks).rgb,b=texture2D(tR,wp.xy*ks).rgb,A=texture2D(tR,wp.zy*kb+.3).rgb,B=texture2D(tR,wp.xy*kb+.3).rgb; float xz=bw.x/(bw.x+bw.z+1e-4);
           vec3 sm=mix(b,a,xz), bg=mix(B,A,xz); rk=mix(sm,bg,.3+.55*mid); rk=mix(rk,rk*bg*2.6,.45*mid); vec3 na=texture2D(tRN,wp.zy*ks).xyz*2.-1., nb=texture2D(tRN,wp.xy*ks).xyz*2.-1., NA=texture2D(tRN,wp.zy*kb+.3).xyz*2.-1., NB=texture2D(tRN,wp.xy*kb+.3).xyz*2.-1.; na=mix(na,NA,.35+.55*mid); nb=mix(nb,NB,.35+.55*mid); rn=mix(vec3(nb.x,nb.y,0.),vec3(0.,na.y,na.x),xz); if(bw.y>.5){ vec3 nt=texture2D(tRN,wp.xz*ks).xyz*2.-1.; vec3 t=texture2D(tR,wp.xz*ks).rgb; float k=smoothstep(.5,.85,bw.y); rk=mix(rk,t,k); rn=mix(rn,vec3(nt.x,0.,nt.y),k);} }
         { float fk=smoothstep(160.,700.,vFogDepth); if(fk>.01&&vSp.x>.04){ vec3 H=mix(texture2D(tR,wp.xy*.0052).rgb,texture2D(tR,wp.zy*.0052).rgb,bw.x/(bw.x+bw.z+1e-4)); rk=mix(rk,mix(vec3(dot(H,vec3(.33)))*vec3(1.02,1.,.97),H,.5)*(.7+.6*n2.r),fk*.85); } } rk*=.78+.5*n1.g;
+        #ifdef CRAG
+        { float ly=nz(vec2(wp.y*.055+n2.r*.10,n1.g*.2+.7)).r, cr=nz(wp.xz*.012+wp.y*.01).g; rk*=mix(vec3(.60,.43,.31),vec3(.86,.70,.54),smoothstep(.36,.62,ly))*(.74+.5*cr); rk*=mix(1.,.55,smoothstep(.50,.30,n2.g)*.6); }
+        #endif
         #ifdef STRATA
         float st=nz(vec2(wp.y*.021+n1.r*.12,.3)).r; rk*=mix(vec3(.78,.7,.66),vec3(1.24,1.12,1.),smoothstep(.34,.62,st)); 
         #endif
         vec3 sd=mix(texture2D(tS,wp.xz*.14).rgb,texture2D(tS,w2*.031).rgb,.3+.5*mid)*(.82+.36*n1.r);
         #ifdef STRATA
         sd*=mix(vec3(1.05,.84,.68),vec3(1.05,.64,.44),smoothstep(.02,.3,vSp.x+n2.r*.12));
+        #endif
+        #ifdef CRAG
+        sd*=vec3(.74,.58,.44); g*=vec3(.82,.74,.6);
         #endif
         vec3 dA=texture2D(tD,wp.xz*.26).rgb; vec3 dt=mix(dA,texture2D(tD,w2*.06).rgb,.2+.6*mid)*(.74+.5*n2.r);
         float e=(n2.r-.5)*.55+(n2.b-.5)*.25; float hgt=(dot(dA,vec3(.33))-.14)*1.1*(1.-mid); float rl=(dot(rk,vec3(.33))-.24)*.6*(1.-mid);
@@ -35,14 +41,14 @@ export class Terrain {
         c*=mix(1.,.6,uWet*(1.-wN)); tRgh=mix(mix(.96,.86,wR),.5,uWet*(.4+.6*wD)); tRgh=mix(tRgh,.6,wN);
         c*=.76+.24*smoothstep(-.1,.45,n2.g+.2); diffuseColor.rgb=c;`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor=tRgh;'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(tNrm,0.)).xyz);']] });
-    this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02' })[def.id] }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1;
+    this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02', ironspine: '.06' })[def.id] }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1; if (def.offroad) this.mat.defines.CRAG = 1;
     this.buildSplat(); for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) { const m = this.mesh(i * 96, j * 96, 96, 4, 3.2); this.group.add(m); this.sup.push(m); m.userData = { i, j }; }
     this.idx = {};
   }
   buildSplat() {
     const L = this.L, H = L.H, S = this.splat = new Uint8Array(N * N * 4), NR = this.nrm = new Int8Array(N * N * 3), sl = this.def.snowLine, red = this.def.id === 'redmesa';
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const a = H[k - (i > 0 ? 1 : 0)], b = H[k + (i < N - 1 ? 1 : 0)], c = H[k - (j > 0 ? N : 0)], d = H[k + (j < N - 1 ? N : 0)]; const nx = (a - b) / 16, nz = (c - d) / 16, l = 1 / Math.hypot(nx, 1, nz); NR[k * 3] = nx * l * 127; NR[k * 3 + 1] = l * 127; NR[k * 3 + 2] = nz * l * 127;
-      const x = i * CELL - HALF, z = j * CELL - HALF, h = H[k], sf = L.surfAt(x, z, h); let sp = 1 - l; if (red && i > 1 && j > 1 && i < N - 2 && j < N - 2) { const m = Math.max(Math.abs(H[k - 2] - h), Math.abs(H[k + 2] - h), Math.abs(H[k - 2 * N] - h), Math.abs(H[k + 2 * N] - h)) / 16; sp = Math.max(sp, (1 - 1 / Math.hypot(m, 1)) * .9); } let rock = sstep(0.17, 0.4, sp), sand = sf === SURF.sand ? (this.def.id === 'redmesa' ? sstep(-.02, .26, fbm(x / 210 + 3, z / 210 + 8, 3)) * .95 : 1) : (h < L.water + 2.2 ? sstep(L.water + 3, L.water + 0.5, h) : 0), dirt = sf === SURF.mud ? 0.85 : sf === SURF.gravel ? 0.6 : 0, snow = sstep(sl - 25, sl + 45, h); const rd = L.roadD[k]; if (rd < 7 && !sand) dirt = Math.max(dirt, 0.62 * sstep(7, 1, rd)); if (rock > .5) dirt *= .4; S[k * 4] = rock * 255; S[k * 4 + 1] = sand * 255 * (1 - rock * .3); S[k * 4 + 2] = dirt * 255; S[k * 4 + 3] = snow * 255; }
+      const x = i * CELL - HALF, z = j * CELL - HALF, h = H[k], sf = L.surfAt(x, z, h); let sp = 1 - l; if (red && i > 1 && j > 1 && i < N - 2 && j < N - 2) { const m = Math.max(Math.abs(H[k - 2] - h), Math.abs(H[k + 2] - h), Math.abs(H[k - 2 * N] - h), Math.abs(H[k + 2 * N] - h)) / 16; sp = Math.max(sp, (1 - 1 / Math.hypot(m, 1)) * .9); } let rock = this.def.offroad ? sstep(.035, .16, sp) : sstep(0.17, 0.4, sp), sand = sf === SURF.sand ? (this.def.id === 'redmesa' ? sstep(-.02, .26, fbm(x / 210 + 3, z / 210 + 8, 3)) * .95 : 1) : (h < L.water + 2.2 ? sstep(L.water + 3, L.water + 0.5, h) : 0), dirt = sf === SURF.mud ? 0.85 : sf === SURF.gravel ? 0.6 : 0, snow = sstep(sl - 25, sl + 45, h); const rd = L.roadD[k]; if (rd < 7 && !sand) dirt = Math.max(dirt, 0.62 * sstep(7, 1, rd)); if (rock > .5) dirt *= .4; S[k * 4] = rock * 255; S[k * 4 + 1] = sand * 255 * (1 - rock * .3); S[k * 4 + 2] = dirt * 255; S[k * 4 + 3] = snow * 255; }
   }
   mesh(i0, j0, n, step, skirt) {
     const m = n / step + 1, H = this.L.H, V = m * m + m * 4, P = new Float32Array(V * 3), NO = new Int8Array(V * 3), SP = new Uint8Array(V * 4); let o = 0; const ix = [];
