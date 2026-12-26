@@ -19,8 +19,11 @@ const merge = (d, s) => { for (const k in s) if (s[k] && typeof s[k] === 'object
 const all = d => { for (const id in CAR) if (CARS.includes(CAR[id])) d.cars[id] ||= {}; return d; };
 export class Save {
   async load() {
-    let s = null; try { this.db = await Promise.race([open(), new Promise((_, n) => setTimeout(() => n(new Error('timeout')), 1500))]); s = await new Promise((ok, no) => { const r = this.db.transaction('s').objectStore('s').get('p'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); } catch { this.db = null; } let l = null; try { l = JSON.parse(localStorage.getItem('solvane') || 'null'); } catch { } if (l && (!s || (l.t || 0) > (s.t || 0))) s = l; const d = DEF(); if (s && s.v === 1) { d.cars = {}; merge(d, s); } for (const k in d.cars) if (!CAR[k]) delete d.cars[k]; all(d); if (!d.cars[d.cur]) d.cur = 'sora5'; if (!MAPS.some(m => m.id === d.map)) d.map = 'shinkawa'; this.d = d; this.day(); return this;
+    let s = null; try { this.db = await Promise.race([open(), new Promise((_, n) => setTimeout(() => n(new Error('timeout')), 1500))]); s = await new Promise((ok, no) => { const r = this.db.transaction('s').objectStore('s').get('p'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); } catch { this.db = null; } let l = null; try { l = JSON.parse(localStorage.getItem('solvane') || 'null'); } catch { } if (l && (!s || (l.t || 0) > (s.t || 0))) s = l; this.d = this.from(s); this.day(); return this;
   }
+  from(s) { const d = DEF(); if (s && s.v === 1) { d.cars = {}; merge(d, s); } for (const k in d.cars) if (!CAR[k]) delete d.cars[k]; all(d); if (!d.cars[d.cur]) d.cur = 'sora5'; if (!MAPS.some(m => m.id === d.map)) d.map = 'shinkawa'; return d; }
+  /** swap in the progress of a saved game; this phone keeps its own settings */
+  restore(s) { const set = this.d.set; this.d = this.from(JSON.parse(JSON.stringify({ ...s, v: 1 }))); this.d.set = set; this.day(); this.flush(); }
   touch() { this.dirty = true; if (!this.tm) this.tm = setTimeout(() => { this.tm = 0; this.flush(); }, 700); }
   flush() { if (!this.d) return; this.d.t = Date.now(); this.dirty = false; const s = JSON.stringify(this.d); let ok = false; try { localStorage.setItem('solvane', s); ok = true; } catch { } if (this.db) try { this.db.transaction('s', 'readwrite').objectStore('s').put(JSON.parse(s), 'p'); ok = true; } catch { } this.works = ok; }
   reset() { const set = this.d.set; this.d = all(DEF()); this.d.set = set; this.day(); this.flush(); }
