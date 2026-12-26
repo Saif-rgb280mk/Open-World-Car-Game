@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Solvane open-world racing</title>
+<meta name="claude:search" content="Solvane is a 3D open-world driving and racing game played in the browser, made for phones held sideways and also playable with a keyboard or gamepad. Pick a car in a concrete studio garage, tune and paint it, then drive five maps with traffic, police, weather, day and night, and races. Also known as: car game, racing simulator, open world driver.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101312">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>html,body{height:100%;margin:0;background:#101312;color:#f2f0e8;overflow:hidden}#boot{position:fixed;inset:0;display:grid;place-content:center;font:600 18px system-ui;z-index:99;background:#101312;text-align:center}</style>
+</head>
+<body>
+<canvas id="c" aria-label="Game view"></canvas>
+<div id="hud" hidden></div><div id="touch" hidden></div><div id="scr"></div><div id="toast" aria-live="polite"></div><div id="load" hidden></div><div id="cover"></div>
+<div id="rot"><div><svg viewBox="0 0 64 64" width="84" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="20" width="48" height="26" rx="4"/><path d="M50 10a22 22 0 0 1 8 6M58 8v9h-9"/></svg><b>Turn your phone sideways</b><p>Solvane is driven in landscape.</p><button id="rotgo">Play upright anyway</button></div></div>
+<div id="boot"><b>Starting Solvane</b></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

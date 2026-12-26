@@ -1,0 +1,175 @@
+// The five worlds. Each is its own geography, road network, architecture, flora, climate and event list.
+import { clamp, lerp, sstep, noise, fbm, ridge } from '../core/shared.js';
+import { SURF } from './layout.js';
+const f = (x, z, s, o = 5) => fbm(x / s + 37.2, z / s + 11.7, o), r = (x, z, s, o = 5) => ridge(x / s + 5.3, z / s + 71.1, o);
+const box = (x, z, x0, x1, z0, z1, m) => sstep(-m, 0, Math.min(x - x0, x1 - x, z - z0, z1 - z));
+const rad = (x, z, cx, cz, R, m) => sstep(R + m, R, Math.hypot(x - cx, z - cz));
+const range = (a, b, s) => { const o = []; for (let v = a; v <= b + 1e-6; v += s) o.push(v); return o; };
+const S = SURF;
+export const MAPS = [];
+
+/* 1 ───────────── SHINKAWA: Japanese-inspired metropolis, port, touge, rice country */
+MAPS.push({
+  id: 'shinkawa', name: 'Shinkawa', sub: 'Neon metropolis', env: 'City, port, touge, rice country',
+  desc: 'A bay city that never dims. Towers and an elevated expressway loop downtown, container docks sit across the river, and touge passes climb the hills behind.',
+  climate: { clear: 4, cloudy: 3, rain: 4, fog: 1 }, startHour: 18.4, arch: 'jp', flora: ['broad', 'pine', 'sakura'], tint: { grass: [.86, 1, .72], rock: [.9, .92, .95], sand: [1, .96, .86] }, water: 0, sea: [.02, .09, .12], snowLine: 999,
+  base(x, z) {
+    const coast = 1390 + 70 * Math.sin(x / 420) + 40 * f(x, 0, 160, 3); let h = 9 + 5 * f(x, z, 700, 3);
+    const mt = sstep(-560, -1500, z + 160 * f(x, z, 600, 2)); h += mt * (40 + 420 * r(x, z, 1500, 6)) * lerp(1, 0.55, sstep(900, 2200, Math.abs(x)));
+    const cs = sstep(950, 1500, x) * (1 - mt); h += cs * (10 + 34 * f(x, z, 480, 4)); h += sstep(-1500, -2300, x) * sstep(500, -300, z) * 60 * r(x, z, 900);
+    h = lerp(h, 9.5, box(x, z, -760, 760, -540, 1080, 140)); h = lerp(h, 5, box(x, z, -2250, -1180, 520, 1300, 90));
+    const riv = Math.abs(x + 985 + 60 * Math.sin(z / 300)) - lerp(30, 95, sstep(-900, 1200, z)); if (z > -1000) h = lerp(-9, h, sstep(-10, 55, riv));
+    const edge = 1300; if (z > edge) h = lerp(h, -16, sstep(coast - 45, coast + 40, z)); return h;
+  },
+  surf(x, z, h, L) { if (h < 3.2 && z > 1250) return S.sand; return L.slope(x, z) > 0.8 ? S.rock : S.grass; },
+  roads(b) {
+    b.grid({ id: 'c', xs: range(-600, 600, 150), zs: range(-420, 930, 150), y: 9.5, avX: [2, 4, 6], avZ: [3, 6], style: 'jp', center: [0, 180], R: 620 });
+    b.grid({ id: 'p', xs: [-2050, -1850, -1650, -1450, -1250], zs: [620, 820, 1020, 1220], y: 5, avZ: [1], style: 'port' });
+    const n = (...a) => b.node(...a); n('M1', 60, -860); n('M2', -760, -1420); n('Pass', -120, -2050); n('M4', 900, -1560); n('M5', 1420, -980); n('W1', -1420, -120); n('W2', -2180, -640); n('E1', 1120, 60); n('E2', 1650, -340); n('E3', 1750, 420); n('E4', 2280, 60); n('S1', 1180, 960); n('S2', 2080, 860); n('X1', -690, -500); n('X2', 690, -500); n('X3', 720, 1050); n('X4', -720, 1050);
+    b.path('express', ['X1', [0, -512], 'X2', [712, 250], 'X3', [0, 1062], 'X4', [-712, 250]], { closed: 1, elev: 10.5, name: 'C1 Loop' });
+    b.path('street', ['c1,0', [-520, -500], 'X1'], { elev: 1, grade: .1, name: 'North ramp' }); b.path('street', ['c7,9', [540, 1010], 'X3'], { elev: 1, grade: .1 });
+    b.path('highway', ['c0,6', [-760, 480], [-985, 500], [-1180, 560], 'p4,0'], { raise: [[-985, 500, 150, 17]], name: 'Bay Bridge' });
+    b.path('highway', ['c0,3', [-760, 30], [-985, 10], [-1200, -30], 'W1'], { raise: [[-985, 10, 110, 14]], name: 'Route 8' });
+    b.path('rural', ['W1', [-1560, 200], [-1600, 420], 'p2,0']); b.path('rural', ['W1', [-1750, -250], 'W2']);
+    b.path('mountain', ['c4,0', [0, -600], 'M1'], { name: 'Akane Approach' });
+    b.path('mountain', ['M1', [-60, -960], { hp: [-90, -1010, -640, -1330], n: 5, w: 105 }, [-690, -1390], 'M2'], { name: 'Akane Touge' });
+    b.path('mountain', ['M2', [-850, -1650], { hp: [-820, -1720, -300, -2020], n: 5, w: 100 }, 'Pass'], { name: 'Kurotake Pass' });
+    b.path('mountain', ['Pass', [180, -2140], [520, -1980], [760, -1760], 'M4', [1120, -1400], [1240, -1180], 'M5', [1520, -760], 'E2'], { name: 'Skyline' });
+    b.path('mountain', ['M1', [320, -940], [560, -1180], [700, -1420], 'M4'], { nocarve: 1, tunnelAt: 16, name: 'Ridge Tunnel' }); b.path('gravel', ['W2', [-2050, -1050], [-1650, -1250], [-1250, -1300], 'M2'], { name: 'Old logging road' });
+    b.path('highway', ['c8,3', [820, 40], 'E1', [1400, 180], [1980, 180], 'E4'], { name: 'Route 8 East' }); b.path('rural', ['E1', [1350, -220], 'E2', [1980, -260], 'E4', [2240, 420], 'S2', [1920, 640], 'E3', [1560, 260], [1330, 190]].slice(0, 9)); b.path('gravel', ['E3', [1500, 700], 'S1']);
+    b.path('highway', ['c8,8', [820, 820], 'S1', [1500, 1180], [1850, 1120], 'S2'], { name: 'Shore Line' }); b.path('dirt', ['E2', [1900, -620], [1700, -900], 'M5'], { name: 'Hidden farm track' });
+  },
+  spots: [['Clocktower Crossing', 'c4,3'], ['Kurotake Summit', 'Pass'], ['Container Yard 9', 'p1,2'], ['Rice Terraces', 'E2'], ['Bay Bridge Overlook', 'p4,0'], ['Shore Line Lookout', 'S2'], ['Akane Shrine Gate', 'M2'], ['Logging Camp', 'W2']],
+  start: ['c4,8', 'c4,7'], garages: ['c3,8', 'p3,1', 'E1'], shops: ['c6,5', 'S1'],
+  events: [
+    { t: 'circuit', n: 'Neon Mile', p: ['c2,3', 'c6,3', 'c6,6', 'c2,6'], laps: 2 }, { t: 'street', n: 'Clocktower Run', p: ['c4,8', 'c4,3', 'c7,3', 'c7,1', 'c1,1', 'c1,6'], },
+    { t: 'touge', n: 'Akane Touge Duel', p: ['M1', 'M2'] }, { t: 'touge', n: 'Kurotake Downhill', p: ['Pass', 'M2', 'M1'] }, { t: 'drift', n: 'Dockside Drift', p: ['p0,0', 'p4,0', 'p4,3', 'p0,3'], laps: 1, closed: 1 },
+    { t: 'drag', n: 'Loop Drag', p: ['X1', 'X2'], len: 1000 }, { t: 'circuit', n: 'C1 Expressway', p: ['X1', 'X2', 'X3', 'X4'], laps: 1 }, { t: 'sprint', n: 'Summit to Sea', p: ['Pass', 'M4', 'M5', 'E2', 'E4', 'S2', 'S1'] },
+    { t: 'trial', n: 'Shore Line Trial', p: ['c8,8', 'S1', 'S2'] }, { t: 'checkpoint', n: 'Courier Chaos', p: ['c4,5', 'c0,5', 'c0,8', 'c6,8', 'c8,6', 'c8,2', 'c6,0'] }, { t: 'speed', n: 'Bay Bridge Trap', p: ['p4,0', 'c0,6'] },
+  ],
+});
+
+/* 2 ───────────── VALMERA: alpine region */
+MAPS.push({
+  id: 'valmera', name: 'Valmera', sub: 'Alpine passes', env: 'Peaks, lakes, villages, snow',
+  desc: 'Snow-line passes stitched together by viaducts and galleries. Valley villages ring a cold lake, and every road out goes up.',
+  climate: { clear: 4, cloudy: 3, fog: 2, snow: 4, rain: 1 }, startHour: 9.2, arch: 'alpine', flora: ['spruce', 'spruce', 'broad'], tint: { grass: [.82, 1.04, .7], rock: [.95, .97, 1], sand: [.8, .8, .78] }, water: 0, sea: [.03, .16, .18], snowLine: 235,
+  base(x, z) {
+    const w = 130 * f(x, z, 900, 3); const v1 = Math.abs(z - 380 - 170 * Math.sin(x / 800) + w), v2 = Math.abs(x + 1250 + 140 * Math.sin(z / 500) + w), v3 = Math.abs(x - 1500 - 150 * Math.sin(z / 600) + w);
+    const val = Math.min(sstep(210, 1150, v1), sstep(150, 950, v2), sstep(150, 950, v3)); let h = 22 + 10 * f(x, z, 300, 4) + val * (90 + 690 * r(x, z, 1350, 6)); h += 26 * val * f(x, z, 120, 4);
+    const lk = Math.hypot((x - 150) / 1.75, z - 420 - 0.1 * x) + 60 * f(x, z, 260, 3); h = lerp(-22, h, sstep(270, 430, lk)); h = Math.max(h, lk > 400 ? 9 : -99);
+    for (const [cx, cz, R, y] of FL2) h = lerp(h, y, rad(x, z, cx, cz, R, 130)); return h;
+  },
+  surf(x, z, h, L) { return h > 235 + 30 * f(x, z, 90, 3) ? S.snow : L.slope(x, z) > 0.85 ? S.rock : S.grass; },
+  roads(b) {
+    const v = (id, x, z, y, nx = 3, nz = 3) => b.grid({ id, xs: range(x - (nx - 1) * 42, x + (nx - 1) * 42 + .1, 84), zs: range(z - (nz - 1) * 38, z + (nz - 1) * 38 + .1, 76), y, style: 'alpine' });
+    v('a', -1250, 420, 24, 4, 4); v('b', 1500, 330, 26, 4, 3); v('d', 150, -180, 60, 3, 3); v('e', 120, 1060, 40, 3, 3);
+    const n = (...a) => b.node(...a); n('N1', -1180, -900); n('Col', -260, -1500); n('N3', 900, -1250); n('N4', 1620, -900); n('So1', -900, 1500); n('So2', 250, 1950); n('So3', 1450, 1350); n('V1', -2250, 300); n('V2', 2350, 500); n('Hut', 650, -2150); n('Lk', -330, 80);
+    b.path('highway', ['V1', [-1900, 440], [-1560, 480], 'a0,2'], { name: 'Valley Highway' }); b.path('highway', ['a3,1', [-820, 380], [-470, 110], 'Lk', [-90, 60], [300, 60], [760, 90], [1080, 230], 'b0,1'], { name: 'Lakeside North' }); b.path('highway', ['b3,1', [1900, 380], 'V2']);
+    b.path('rural', ['a2,3', [-950, 760], [-560, 860], [-180, 930], 'e0,0'], { name: 'Lakeside South' }); b.path('rural', ['e2,1', [480, 1000], [860, 900], [1180, 640], 'b0,2']);
+    b.path('rural', ['d1,2', [120, -50], [-60, -10], [-250, 30], 'Lk'], {}); 
+    b.path('mountain', ['a1,0', [-1290, 60], [-1310, -350], [-1220, -620], 'N1'], {}); b.path('mountain', ['N1', [-1080, -1020], { hp: [-1040, -1080, -420, -1430], n: 7, w: 115 }, [-330, -1480], 'Col'], { name: 'Col de Valmera' });
+    b.path('mountain', ['Col', [-60, -1640], [240, -1500], { hp: [280, -1480, 780, -1280], n: 4, w: 110 }, 'N3'], { name: 'Glacier Road' }); b.path('mountain', ['N3', [1180, -1150], [1400, -960], 'N4', [1560, -500], [1530, 0], 'b1,0'], {});
+    b.path('mountain', ['d1,0', { hp: [150, -330, -150, -1330], n: 9, w: 120 }, 'Col'], { name: 'Hundred Bends' });
+    b.path('rural', ['a1,3', [-1240, 900], [-1130, 1250], 'So1', [-600, 1640], [-180, 1720], 'So2'], {}); b.path('mountain', ['So2', [560, 1880], { hp: [600, 1840, 1320, 1450], n: 5, w: 100 }, 'So3'], { name: 'South Pass' }); b.path('rural', ['So3', [1560, 1000], [1530, 660], 'b2,2']);
+    b.path('highway', ['e1,2', [110, 1300], [150, 1600], 'So2'], { tunnelAt: 12, grade: .1, name: 'Kaltberg Tunnel' }); b.path('gravel', ['N3', [980, -1600], [780, -1900], 'Hut'], { name: 'Refuge track' }); b.path('gravel', ['Hut', [250, -2150], [-150, -1950], 'Col'], {});
+  },
+  spots: [['Col de Valmera', 'Col'], ['Glacier Refuge', 'Hut'], ['Kaltberg Portal', 'So2'], ['Lakeside Chapel', 'e0,0'], ['Bergdorf Square', 'a1,1'], ['Seewald Village', 'b1,1'], ['East Gate', 'V2'], ['South Pass Viewpoint', 'So3']],
+  start: ['a3,1', 'a2,1'], garages: ['a2,2', 'b1,2'], shops: ['d1,1', 'e1,1'],
+  events: [
+    { t: 'touge', n: 'Hundred Bends', p: ['d1,0', 'Col'] }, { t: 'mountain', n: 'Col Hill Climb', p: ['a1,0', 'N1', 'Col'] }, { t: 'touge', n: 'Glacier Descent', p: ['Col', 'N3'] }, { t: 'sprint', n: 'Lakeside Sprint', p: ['a3,1', 'b0,1'] },
+    { t: 'circuit', n: 'Lake Circuit', p: ['a3,1', 'b0,1', 'b0,2', 'e2,1', 'e0,0', 'a2,3'], laps: 1 }, { t: 'street', n: 'Bergdorf Night Run', p: ['a0,0', 'a3,0', 'a3,3', 'a0,3'], laps: 3, closed: 1 }, { t: 'trial', n: 'Kaltberg Trial', p: ['e1,2', 'So2', 'So1'] },
+    { t: 'drift', n: 'South Pass Drift', p: ['So2', 'So3'] }, { t: 'offroad', n: 'Refuge Rally', p: ['N3', 'Hut', 'Col'] }, { t: 'drag', n: 'Valley Drag', p: ['V1', 'a0,2'], len: 800 }, { t: 'checkpoint', n: 'Mail Run', p: ['b1,1', 'e1,1', 'a1,1', 'd1,1'] }, { t: 'speed', n: 'Lakeside Trap', p: ['a3,1', 'b0,1'] },
+  ],
+});
+const FL2 = [[-1250, 420, 200, 24], [1500, 330, 190, 26], [150, -180, 130, 60], [120, 1060, 130, 40]];
+
+/* 3 ───────────── RED MESA: American-inspired desert & canyons */
+MAPS.push({
+  id: 'redmesa', name: 'Red Mesa', sub: 'Desert and canyon', env: 'Mesas, canyons, long highways',
+  desc: 'Four kilometres of straight tarmac, then a canyon wall. Flat-out highway country with rock trails for anything that has clearance.',
+  climate: { clear: 8, cloudy: 2, dust: 2, rain: 1 }, startHour: 16.6, arch: 'desert', flora: ['cactus', 'scrub', 'joshua'], tint: { grass: [1.5, .92, .5], rock: [1.28, .74, .52], sand: [1.06, .74, .5] }, water: -60, dry: 1, sea: [.05, .1, .1], snowLine: 999,
+  base(x, z) {
+    let h = 34 + 16 * f(x, z, 900, 4) + 2.5 * f(x, z, 70, 3);
+    const m = f(x, z, 720, 4) + 0.12 * f(x, z, 120, 3) + 0.35 * sstep(-300, -1500, z) - 0.05; const t = q => sstep(q, q + 0.028, m); h += 46 * t(.2) + 40 * t(.27) + 52 * t(.36) + 40 * t(.47);
+    const cn = Math.abs(z + 720 + 260 * Math.sin(x / 520) + 90 * Math.sin(x / 190)) + 40 * f(x, z, 150, 3); const dep = sstep(-2400, -1200, x) * sstep(2500, 1500, x); const fl = 6 + 4 * f(x, z, 160, 3); h = lerp(h, lerp(fl, h, Math.max(sstep(60, 95, cn) * .45, 0) + sstep(130, 170, cn) * .55), dep);
+    h += sstep(1500, 2500, z) * 130 * r(x, z, 900, 5); for (const [cx, cz, R, y] of FL3) h = lerp(h, y, rad(x, z, cx, cz, R, 160)); return h;
+  },
+  surf(x, z, h, L) { return L.slope(x, z) > 0.7 ? S.rock : S.sand; },
+  roads(b) {
+    b.grid({ id: 'a', xs: range(-1150, -790, 90), zs: range(420, 690, 90), y: 36, avZ: [1], style: 'desert' }); b.grid({ id: 'b', xs: range(1250, 1520, 90), zs: range(150, 420, 90), y: 38, style: 'desert' }); b.grid({ id: 'i', xs: [300, 460, 620], zs: [1200, 1340, 1480], y: 40, style: 'port' });
+    const n = (...a) => b.node(...a); n('W', -2450, 480); n('E', 2480, 200); n('C1', -1500, -520); n('C2', -200, -640); n('C3', 1300, -520); n('Rim', -700, -1500); n('Arch', 500, -1650); n('N4', 1800, -1500); n('S1', -1700, 1500); n('S2', -300, 1800); n('S3', 1600, 1500); n('H1', 150, 420); n('Mine', -2100, -1300);
+    b.path('highway', ['W', [-1800, 500], [-1450, 510], 'a0,1'], { name: 'Interstate 9' }); b.path('highway', ['a4,1', [-450, 500], 'H1', [700, 330], [1000, 260], 'b0,1'], { name: 'Interstate 9' }); b.path('highway', ['b3,1', [1900, 230], 'E'], {});
+    b.path('rural', ['H1', [230, 800], [300, 1020], 'i0,0'], {}); b.path('highway', ['a1,3', [-1100, 1000], [-1350, 1300], 'S1'], {}); b.path('highway', ['S1', [-1300, 1750], [-800, 1850], 'S2', [200, 1760], [700, 1720], [1200, 1650], 'S3'], { name: 'Salt Flat Straight', tunnelAt: 14 }); b.path('rural', ['i1,2', [420, 1640], [320, 1740]].slice(0, 2).concat([[200, 1760]])); b.path('highway', ['S3', [1700, 1000], [1550, 640], 'b2,3'], {});
+    b.path('rural', ['a1,0', [-1200, 200], [-1450, -100], 'C1'], {}); b.path('mountain', ['C1', [-1180, -700], [-800, -830], [-480, -760], 'C2', [100, -560], [420, -640], [800, -860], [1080, -760], 'C3'], { name: 'Canyon Road', bridgeAt: 10 }); b.path('rural', ['C3', [1400, -200], 'b1,0'], {});
+    b.path('mountain', ['C2', [-260, -900], { hp: [-300, -960, -620, -1420], n: 4, w: 100 }, 'Rim', [-300, -1720], [100, -1800], 'Arch'], { name: 'Rim Road' }); b.path('mountain', ['Arch', [900, -1500], [1300, -1620], 'N4', [2050, -1100], [2100, -500], [2250, -100], 'E'], { nocarve: 1, tunnelAt: 16, name: 'Mesa Tunnel' }); b.path('rural', ['H1', [60, 100], [-100, -300], 'C2'], { bridgeAt: 10 });
+    b.path('dirt', ['C1', [-1750, -800], 'Mine', [-1800, -1650], [-1200, -1700], 'Rim'], { name: 'Mule trail' }); b.path('dirt', ['Arch', [700, -1200], [1000, -1050], 'C3'], { name: 'Arch trail' }); b.path('dirt', ['S1', [-2200, 1200], [-2300, 800], 'W'], { name: 'Dune run' }); b.path('dirt', ['i2,1', [1000, 1250], [1300, 900], 'b1,3'], {});
+  },
+  spots: [['The Arch', 'Arch'], ['Rim Lookout', 'Rim'], ['Abandoned Mine', 'Mine'], ['Dusty Pines Diner', 'a2,1'], ['Halfway Gas', 'H1'], ['Refinery Row', 'i1,1'], ['Salt Flats', 'S2'], ['Canyon Floor', 'C2']],
+  start: ['a4,1', 'a3,1'], garages: ['a2,2', 'b1,1'], shops: ['H1', 'i0,1'],
+  events: [
+    { t: 'sprint', n: 'Interstate Blast', p: ['a4,1', 'H1', 'b0,1', 'E'] }, { t: 'drag', n: 'Salt Flat Mile', p: ['S2', 'S3'], len: 1600 }, { t: 'mountain', n: 'Canyon Road', p: ['C1', 'C2', 'C3'] }, { t: 'touge', n: 'Rim Road Duel', p: ['C2', 'Rim'] },
+    { t: 'offroad', n: 'Mule Trail Raid', p: ['C1', 'Mine', 'Rim'] }, { t: 'offroad', n: 'Dune Run', p: ['S1', 'W'] }, { t: 'circuit', n: 'Desert Ring', p: ['a4,1', 'b0,1', 'b2,3', 'S3', 'S2', 'S1', 'a1,3'], laps: 1 }, { t: 'drift', n: 'Refinery Drift', p: ['i0,0', 'i2,0', 'i2,2', 'i0,2'], laps: 2, closed: 1 },
+    { t: 'trial', n: 'Arch Trail Trial', p: ['Arch', 'C3'], off: 1 }, { t: 'street', n: 'Dusty Pines Streets', p: ['a0,0', 'a4,0', 'a4,3', 'a0,3'], laps: 3, closed: 1 }, { t: 'checkpoint', n: 'Parts Run', p: ['a2,2', 'H1', 'i1,1', 'b1,1'] }, { t: 'speed', n: 'Interstate Trap', p: ['W', 'a0,1'] },
+  ],
+});
+const FL3 = [[-970, 555, 240, 36], [1385, 285, 220, 38], [460, 1340, 240, 40], [150, 420, 60, 36]];
+
+/* 4 ───────────── COSTA SOLARA: coastal paradise island */
+MAPS.push({
+  id: 'solara', name: 'Costa Solara', sub: 'Coastal paradise', env: 'Ocean road, marina, villas, cliffs',
+  desc: 'One island, one ring road, one long sunset. Marina town on the south shore, villas above it, cliffs and a spine of hills behind.',
+  climate: { clear: 8, cloudy: 2, rain: 1 }, startHour: 17.6, arch: 'coast', flora: ['palm', 'broad', 'cypress'], tint: { grass: [1.05, 1.02, .7], rock: [1.12, 1, .86], sand: [1.12, 1.04, .88] }, water: 0, sea: [.01, .2, .25], snowLine: 999,
+  base(x, z) {
+    const a = Math.atan2(z, x), R = 1950 + 210 * Math.sin(a * 3 + 1) + 120 * Math.sin(a * 5 + 2.2) + 130 * f(x, z, 420, 3); const d = R - Math.hypot(x * 0.93, z * 1.12); const cliff = sstep(0.1, -0.7, Math.sin(a) + .25 * Math.sin(a * 4));
+    let h = d < 0 ? Math.max(-22, d * .13) : 0; if (d > 0) h = lerp(sstep(0, 70, d) * 6 + sstep(60, 500, d) * 22, 26 * sstep(2, 26, d) + sstep(20, 400, d) * 26, cliff); const c = sstep(420, 1250, d); h += c * (30 + 330 * r(x, z, 1250, 6)) + sstep(150, 600, d) * 14 * f(x, z, 260, 4);
+    const i2 = 300 + 40 * f(x, z, 100, 2) - Math.hypot(x - 1750, z - 1950); if (i2 > -160) h = Math.max(h, i2 < 0 ? Math.max(-22, i2 * .16) : sstep(0, 60, i2) * 7 + sstep(60, 250, i2) * 20);
+    for (const [cx, cz, Rr, y] of FL4) h = lerp(h, y, rad(x, z, cx, cz, Rr, 150)); return h;
+  },
+  surf(x, z, h, L) { return h < 5 ? S.sand : L.slope(x, z) > 0.85 ? S.rock : S.grass; },
+  roads(b) {
+    b.grid({ id: 'm', xs: range(-420, 420, 120), zs: range(980, 1340, 120), y: 6.5, avZ: [2], style: 'coast' }); b.grid({ id: 'v', xs: range(-1440, -1180, 86), zs: range(420, 600, 90), y: 30, style: 'coast' }); b.grid({ id: 'w', xs: range(1160, 1420, 86), zs: range(-140, 40, 90), y: 32, style: 'coast' });
+    const n = (...a) => b.node(...a); n('SE', 1250, 1130); n('Isle', 1700, 1880); n('NE', 1350, -950); n('N', 200, -1450); n('NW', -1200, -980); n('W', -1720, 60); n('SW', -1100, 1080); n('Peak', 100, -200); n('P2', -600, 200); n('P3', 640, 330); n('Cape', 1830, 420); n('Villa', -120, 720);
+    b.path('highway', ['m7,2', [600, 1230], [900, 1220], 'SE', [1480, 860], 'Cape', [1800, 60], [1720, -380], [1560, -700], 'NE', [1000, -1220], [600, -1420], 'N', [-260, -1440], [-760, -1260], 'NW', [-1500, -640], [-1680, -280], 'W', [-1700, 420], [-1480, 800], 'SW', [-820, 1200], [-600, 1235], 'm0,2'], { name: 'Ocean Ring', bridgeAt: 9 });
+    b.path('highway', ['SE', [1400, 1380], [1540, 1620], 'Isle'], { raise: [[1420, 1450, 160, 15]], name: 'Isle Bridge' }); b.path('dirt', ['Isle', [1840, 1960], [1800, 2080], [1660, 2040], 'Isle'].slice(0, 4), { name: 'Isle loop' });
+    b.path('rural', ['W', [-1600, 300], [-1520, 420], 'v0,0'], {}); b.path('mountain', ['v3,0', [-980, 330], 'P2'], { nocarve: 1, tunnelAt: 14, name: 'Alba Tunnel' }); b.path('rural', ['w3,1', [1560, 0], [1700, 60], [1800, 60]].slice(0, 3).concat([[1806, 90]]), {}); b.path('mountain', ['w0,1', [960, 40], [800, 180], 'P3'], {});
+    b.path('mountain', ['m3,0', [-80, 850], 'Villa', { hp: [-140, 660, -540, 260], n: 5, w: 90 }, 'P2'], { name: 'Villa Hairpins' }); b.path('mountain', ['P2', [-420, 40], { hp: [-380, 0, 20, -180], n: 4, w: 90 }, 'Peak', [280, -40], [420, 180], 'P3'], { name: 'Solara Spine' }); b.path('mountain', ['P3', [640, 560], { hp: [620, 600, 360, 900], n: 4, w: 80 }, 'm6,0'], {});
+    b.path('mountain', ['Peak', [60, -420], { hp: [80, -480, 180, -1200], n: 7, w: 110 }, [200, -1300], 'N'], { name: 'North Face' }); b.path('gravel', ['NW', [-900, -620], [-700, -250], 'P2'], { name: 'Goat path' }); b.path('gravel', ['P3', [900, -300], [1050, -700], 'NE'], {});
+  },
+  spots: [['Solara Peak', 'Peak'], ['Cape Light', 'Cape'], ['Marina Promenade', 'm3,2'], ['Hidden Isle', 'Isle'], ['Villa Terrace', 'Villa'], ['North Cliffs', 'N'], ['Port Alba', 'v1,1'], ['San Remo Heights', 'w1,1']],
+  start: ['m6,2', 'm5,2'], garages: ['m4,1', 'v1,1'], shops: ['m2,2', 'w1,1'],
+  events: [
+    { t: 'sprint', n: 'Cape to Cliffs', p: ['SE', 'Cape', 'NE', 'N'] }, { t: 'circuit', n: 'Marina Grand Prix', p: ['m0,0', 'm7,0', 'm7,2', 'm5,2', 'm5,3', 'm0,3'], laps: 2 }, { t: 'circuit', n: 'Ocean Ring Endurance', p: ['m7,2', 'SE', 'Cape', 'NE', 'N', 'NW', 'W', 'SW', 'm0,2'], laps: 1 }, { t: 'touge', n: 'Villa Hairpins', p: ['m3,0', 'P2'] },
+    { t: 'mountain', n: 'North Face Climb', p: ['N', 'Peak'] }, { t: 'drift', n: 'Solara Spine Drift', p: ['P2', 'Peak', 'P3'] }, { t: 'trial', n: 'Isle Bridge Trial', p: ['m7,2', 'SE', 'Isle'] }, { t: 'drag', n: 'Promenade Drag', p: ['m0,2', 'm7,2'], len: 800 }, { t: 'offroad', n: 'Goat Path', p: ['NW', 'P2'] }, { t: 'street', n: 'Port Alba Streets', p: ['v0,0', 'v3,0', 'v3,2', 'v0,2'], laps: 3, closed: 1 }, { t: 'checkpoint', n: 'Yacht Club Errand', p: ['m2,2', 'v1,1', 'Villa', 'm6,3'] }, { t: 'speed', n: 'Ocean Trap', p: ['Cape', 'NE'] },
+  ],
+});
+const FL4 = [[0, 1160, 460, 6.5], [-1311, 510, 190, 30], [1289, -50, 190, 32]];
+
+/* 5 ───────────── BLACKPINE WILDS: off-road wilderness */
+MAPS.push({
+  id: 'blackpine', name: 'Blackpine Wilds', sub: 'Off-road wilderness', env: 'Mud, rock, rivers, dunes, forest',
+  desc: 'Trails first, tarmac last. Ford the river, climb the shale, cross the dunes, and bring something with clearance.',
+  climate: { cloudy: 3, clear: 4, rain: 4, fog: 3 }, startHour: 8, arch: 'camp', flora: ['pine', 'pine', 'spruce', 'dead'], tint: { grass: [.8, .88, .6], rock: [.82, .84, .86], sand: [1.08, .98, .78] }, water: 0, sea: [.05, .1, .08], snowLine: 330,
+  base(x, z) {
+    let h = 26 + 44 * f(x, z, 620, 5) + 9 * f(x, z, 110, 4); const mt = sstep(200, -1500, z + 220 * f(x, z, 700, 2)) * sstep(-2600, -900, x + 400); h += mt * (30 + 420 * r(x, z, 1250, 6)); h = Math.max(h, 5 + 5 * f(x, z, 130, 3));
+    const du = sstep(-900, -1450, x) * sstep(300, 800, z); const dn = 22 + 17 * Math.pow(Math.abs(Math.sin(x / 95 + z / 260 + 2.4 * f(x, z, 420, 2))), 1.5) + 4 * f(x, z, 90, 2); h = lerp(h, dn, du);
+    const riv = Math.abs(z - 420 - 230 * Math.sin(x / 460) - 60 * Math.sin(x / 170)) + 22 * f(x, z, 90, 2); const k = sstep(-1500, -900, x); h = lerp(h, lerp(-0.55 - 1.4 * sstep(20, 4, riv) * (0.5 + 0.5 * Math.sin(x / 90)), h, sstep(16, 100, riv)), k);
+    const lk = Math.hypot(x - 1750, (z - 1150) * 1.3) + 70 * f(x, z, 260, 3); h = lerp(-14, h, sstep(260, 460, lk)); for (const [cx, cz, R, y] of FL5) h = lerp(h, y, rad(x, z, cx, cz, R, 120)); return h;
+  },
+  surf(x, z, h, L) { if (h > 330) return S.snow; if (sstep(-900, -1450, x) * sstep(300, 800, z) > .4) return S.sand; if (L.slope(x, z) > 0.75) return S.rock; if (h < 4.5) return S.gravel; return f(x, z, 60, 3) > .13 ? S.mud : S.grass; },
+  roads(b) {
+    b.grid({ id: 'k', xs: [420, 510, 600], zs: [800, 885, 970], y: 24, style: 'camp' }); const n = (...a) => b.node(...a);
+    n('G1', -300, 950); n('G2', -950, 1500); n('Du', -1900, 1300); n('Dn', -2150, 500); n('R1', -520, -150); n('R2', 640, 180); n('R3', 1400, 200); n('T1', -700, -900); n('Top', 100, -1700); n('T3', 1100, -1250); n('T4', 1850, -700); n('Lk', 2150, 700); n('L2', 1500, 1650); n('So', 300, 1950); n('Hw', 2450, -300); n('Cmp', -1700, -500);
+    b.path('rural', ['k2,1', [820, 900], [1080, 760], [1330, 480], 'R3', [1750, 60], [2100, -220], 'Hw'], { name: 'Ranger Highway' }); b.path('rural', ['k0,1', [120, 920], 'G1', [-600, 1150], 'G2'], {}); b.path('rural', ['k1,2', [520, 1250], [430, 1600], 'So'], {});
+    b.path('mud', ['k1,0', [560, 600], [620, 400], 'R2', [500, -60], [100, -160], 'R1'], { ford: 1, name: 'Bog Crossing' }); b.path('dirt', ['R1', [-480, 200], [-400, 560], 'G1'], { ford: 1, name: 'Ford Trail' }); b.path('gravel', ['R2', [960, 120], 'R3'], {});
+    b.path('dirt', ['R1', [-640, -450], 'T1', { hp: [-660, -960, 20, -1620], n: 7, w: 100 }, 'Top'], { name: 'Shale Climb', noTunnel: 1 }); b.path('gravel', ['Top', [420, -1780], [800, -1500], 'T3', [1450, -1080], 'T4', [2050, -480], 'Hw'], { name: 'High Traverse' }); b.path('dirt', ['T3', [1000, -800], [820, -300], 'R2'], { noTunnel: 1 });
+    b.path('dirt', ['G2', [-1400, 1500], 'Du', [-2200, 950], 'Dn', [-2050, 0], 'Cmp', [-1250, -350], 'R1'], { name: 'Dune Traverse', noTunnel: 1 }); b.path('mud', ['T1', [-1150, -850], 'Cmp'], { noTunnel: 1, name: 'Deadwood Mud' }); b.path('gravel', ['R3', [1850, 450], 'Lk', [2180, 1150], [1900, 1520], 'L2', [1000, 1800], 'So', [-300, 1850], 'G2'], { name: 'Lake Loop' }); b.path('dirt', ['Dn', [-1700, 800], [-1300, 1150], 'G2'], { name: 'Hidden dunes cut' });
+  },
+  spots: [['Blackpine Summit', 'Top'], ['Ranger Station', 'k1,1'], ['Great Dunes', 'Du'], ['Bog Crossing', 'R2'], ['Lake Camp', 'L2'], ['Deadwood Camp', 'Cmp'], ['Shale Gate', 'T1'], ['High Traverse', 'T4']],
+  start: ['k0,1', 'k1,1'], garages: ['k1,2'], shops: ['k1,1'],
+  events: [
+    { t: 'offroad', n: 'Shale Climb', p: ['R1', 'T1', 'Top'] }, { t: 'offroad', n: 'Bog Crossing', p: ['k1,0', 'R2', 'R1', 'G1'] }, { t: 'offroad', n: 'Dune Traverse', p: ['G2', 'Du', 'Dn'] }, { t: 'mountain', n: 'High Traverse', p: ['Top', 'T3', 'T4', 'Hw'] }, { t: 'circuit', n: 'Lake Loop Rally', p: ['R3', 'Lk', 'L2', 'So', 'k1,2', 'k2,1'], laps: 1 }, { t: 'sprint', n: 'Ranger Highway', p: ['k2,1', 'R3', 'Hw'] },
+    { t: 'trial', n: 'Ford Trail Trial', p: ['R1', 'G1', 'k0,1'], off: 1 }, { t: 'drift', n: 'Deadwood Slide', p: ['T1', 'Cmp', 'R1'] }, { t: 'checkpoint', n: 'Rescue Run', p: ['k1,1', 'L2', 'So', 'G2'] }, { t: 'drag', n: 'Ranger Drag', p: ['k2,1', 'R3'], len: 600 }, { t: 'speed', n: 'Ranger Trap', p: ['R3', 'Hw'] },
+  ],
+});
+const FL5 = [[510, 885, 150, 24], [-1700, -500, 60, 40], [1500, 1650, 60, 14]];

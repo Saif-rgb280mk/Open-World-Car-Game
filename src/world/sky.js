@@ -1,0 +1,63 @@
+import * as THREE from 'three';
+import { G, patch, NOISE_GLSL, lerp, sstep, clamp, damp } from '../core/shared.js';
+import { TX } from '../core/textures.js';
+const C = (r, g, b) => new THREE.Color(r, g, b);
+// keyframes by sun elevation (sin): zenith, horizon, sun colour, sun intensity, ambient level, exposure
+const K = [
+  [-1, C(.0025, .004, .011), C(.009, .012, .022), C(.35, .45, .75), .16, .5, 1.6], [-.16, C(.004, .007, .02), C(.02, .022, .042), C(.35, .45, .75), .15, .55, 1.5], [-.045, C(.022, .038, .1), C(.24, .14, .13), C(.9, .5, .4), .12, .75, 1.25],
+  [.04, C(.075, .13, .29), C(.92, .42, .17), C(1, .42, .15), 2.1, .9, 1.02], [.16, C(.115, .22, .47), C(.86, .58, .36), C(1, .66, .36), 3.4, 1, .92], [.38, C(.1, .245, .57), C(.52, .64, .78), C(1, .88, .7), 4.2, 1, .84], [1, C(.075, .21, .55), C(.44, .6, .8), C(1, .95, .86), 4.6, 1, .8]];
+export class Sky {
+  constructor(scene, gfx, def) {
+    this.scene = scene; this.gfx = gfx; this.def = def; this.hour = def.startHour; this.w = { cloud: .3, rain: 0, fog: 0, snow: 0, dust: 0 }; this.tw = { ...this.w }; this.weather = 'clear'; this.speed = 1 / 75; this.flash = 0;
+    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; scene.add(this.sun, this.sun.target);
+    this.u = { uZen: { value: C(0, 0, 0) }, uHor: { value: C(0, 0, 0) }, uSunC: { value: C(1, 1, 1) }, uCloud: { value: .3 }, uFg: { value: 0 }, uCovC: { value: C(1, 1, 1) }, uShC: { value: C(.5, .5, .5) }, uStar: { value: 0 }, uMoon: { value: new THREE.Vector3(.3, .5, -.6).normalize() }, uFl: { value: 0 }, uGlow: { value: C(0, 0, 0) }, uQ: { value: 1 }, uGround: { value: C(.1, .1, .1) }, uSunVis: { value: 1 } };
+    const mk = env => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...this.u, uNoise: G.uNoise, uTime: G.uTime, uSunDir: G.uSunDir, uEnvK: { value: env ? 1 : 0 } }, vertexShader: `varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position*100.,1.);gl_Position=p.xyww;}`,
+      fragmentShader: `varying vec3 vD;uniform vec3 uZen,uHor,uSunC,uCovC,uShC,uSunDir,uMoon,uGlow,uGround;uniform float uEnvK,uFg,uCloud,uStar,uTime,uFl,uQ,uSunVis;uniform sampler2D uNoise;
+      float cl(vec2 p){vec2 w=vec2(uTime*.0035,uTime*.0012);float a=texture2D(uNoise,p*.11+w).r;float b=texture2D(uNoise,p*.37+w*1.7).g;float c=texture2D(uNoise,p*1.3-w).a;return a*.62+b*.27+c*.11;}
+      void main(){vec3 d=normalize(vD);float h=max(d.y,0.);float sd=max(dot(d,uSunDir),0.);
+        vec3 c=mix(uHor,uZen,pow(1.-exp(-h*3.4),.8)); c+=uSunC*(pow(sd,7.)*.10+pow(sd,48.)*.22)*(1.-h*.6)*uSunVis; c+=uGlow*exp(-h*7.);
+        c+=uSunC*smoothstep(.99962,.99984,sd)*26.*uSunVis;
+        if(uStar>.01){vec2 sp=d.xz/(d.y+.35)*90.;vec2 id=floor(sp);float r=fract(sin(dot(id,vec2(12.98,78.23)))*43758.5);float tw=.6+.4*sin(uTime*2.+r*80.);c+=vec3(.8,.88,1.)*step(.985,r)*smoothstep(.32,.05,length(fract(sp)-.5))*tw*uStar*.5*step(0.,d.y);
+          float m=dot(d,uMoon);vec3 mt=vec3(.85,.9,1.);c+=mt*(smoothstep(.99965,.99975,m)*(1.1*(.7+.5*texture2D(uNoise,d.xy*9.).r))+pow(max(m,0.),420.)*.11)*uStar;}
+        if(d.y>.012){vec2 p=d.xz/(d.y+.09)*1.05;float n=cl(p);float cov=mix(.66,.30,uCloud);float a=smoothstep(cov,cov+.2,n);if(a>.001){float n2=uQ>.5?cl(p+uSunDir.xz*.16):n;float lit=clamp(.55+(n-n2)*4.5,0.,1.);vec3 cc=mix(uShC,uCovC,lit)*(1.-.35*smoothstep(cov+.1,cov+.5,n)*(1.-lit));cc+=uSunC*pow(sd,10.)*.55*(1.-a*.7)*uSunVis;cc+=uFl*vec3(.7,.8,1.)*2.5*n;c=mix(c,cc,a*smoothstep(.012,.16,d.y)*.94);}}
+        if(d.y<0.)c=mix(uHor,uGround,smoothstep(0.,-.18,d.y)); c=mix(c,mix(uHor,vec3(dot(uHor,vec3(.33))),.35),uFg*mix(1.,.55,h)); c+=uFl*vec3(.35,.4,.55)*.4; if(uEnvK>.5)c=mix(c,vec3(dot(c,vec3(.25,.6,.15)))*vec3(1.05,1.,.93),.62); gl_FragColor=vec4(c,1.);}` });
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), mk()); this.mesh.frustumCulled = false; this.mesh.renderOrder = 10; scene.add(this.mesh);
+    this.envScene = new THREE.Scene(); const em = new THREE.Mesh(this.mesh.geometry, mk(1)); em.frustumCulled = false; this.envScene.add(em); this.envRT = new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType, generateMipmaps: false }); this.envCam = new THREE.CubeCamera(.1, 200, this.envRT); this.pmrem = new THREE.PMREMGenerator(gfx.r); this.envT = 99; this.apply(0, true);
+  }
+  setShadow(p) { const s = this.sun.shadow, R = p.shadowR; s.mapSize.set(p.shadow, p.shadow); s.map?.dispose(); s.map = null; Object.assign(s.camera, { left: -R, right: R, top: R, bottom: -R, near: 10, far: 700 }); s.camera.updateProjectionMatrix(); s.bias = -.0004; s.normalBias = .06; s.radius = 2.2; this.R = R; this.u.uQ.value = p.clouds; }
+  setWeather(w, now) { this.weather = w; this.tw = { clear: { cloud: .22, rain: 0, fog: 0, snow: 0, dust: 0 }, cloudy: { cloud: .85, rain: 0, fog: .15, snow: 0, dust: 0 }, rain: { cloud: 1, rain: 1, fog: .4, snow: 0, dust: 0 }, fog: { cloud: .7, rain: 0, fog: 1, snow: 0, dust: 0 }, snow: { cloud: .95, rain: 0, fog: .45, snow: 1, dust: 0 }, dust: { cloud: .4, rain: 0, fog: .3, snow: 0, dust: 1 } }[w]; if (now) { this.w = { ...this.tw }; G.uWet.value = this.w.rain; G.uSnow.value = this.w.snow; this.envT = 99; } }
+  update(dt, focus, tunnel) {
+    this.hour = (this.hour + dt * this.speed * (this.frozen ? 0 : 1)) % 24; for (const k in this.w) this.w[k] = damp(this.w[k], this.tw[k], .12, dt);
+    G.uRain.value = this.w.rain; G.uWet.value = damp(G.uWet.value, this.w.rain > .15 ? 1 : 0, this.w.rain > .15 ? .09 : .022, dt); G.uSnow.value = damp(G.uSnow.value, this.w.snow > .2 ? 1 : 0, .03, dt); G.uWind.value = .35 + this.w.rain * .5 + this.w.dust * .7 + this.w.snow * .2;
+    if (this.w.rain > .8 && Math.random() < dt * .045) { this.flash = 1; this.onThunder?.(); } this.flash *= Math.exp(-dt * 5); this.u.uFl.value = this.flash * (Math.random() * .5 + .5);
+    this.envT += dt; this.apply(dt, this.envT > 7); if (this.envT > 7) this.envT = 0;
+    // shadow frustum follows focus, texel-snapped
+    const s = this.sun, d = this.shadowDir, tx = 2 * this.R / s.shadow.mapSize.x; const f = this._f || (this._f = new THREE.Vector3()); f.copy(focus); const q = this._q || (this._q = new THREE.Matrix4()), qi = this._qi || (this._qi = new THREE.Matrix4()); q.lookAt(d, this._o || (this._o = new THREE.Vector3()), s.up); qi.copy(q).invert(); f.applyMatrix4(qi); f.x = Math.round(f.x / tx) * tx; f.y = Math.round(f.y / tx) * tx; f.applyMatrix4(q); s.target.position.copy(f); s.position.copy(d).multiplyScalar(350).add(f); s.target.updateMatrixWorld();
+  }
+  apply(dt, env) {
+    const a = (this.hour - 6) / 12 * Math.PI, el = Math.sin(a), dir = G.uSunDir.value.set(Math.cos(a) * .92, el, .42 + .1 * Math.cos(a)).normalize(); const e = dir.y, w = this.w; let i = 0; while (i < K.length - 2 && e > K[i + 1][0]) i++; const A = K[i], B = K[i + 1], t = clamp((e - A[0]) / (B[0] - A[0]), 0, 1), u = this.u; const night = this.night = sstep(.06, -.1, e); const grey = sstep(.45, 1, w.cloud);
+    u.uZen.value.lerpColors(A[1], B[1], t); u.uHor.value.lerpColors(A[2], B[2], t); u.uSunC.value.lerpColors(A[3], B[3], t); let I = lerp(A[4], B[4], t), amb = lerp(A[5], B[5], t), ex = lerp(A[6], B[6], t); const lum = (u.uZen.value.g + u.uHor.value.g * 1.3) * .5, day = sstep(-.12, .3, e);
+    const og = this._og || (this._og = C(0, 0, 0)); og.setRGB(lum * .9, lum * .96, lum * 1.06); u.uZen.value.lerp(og, grey * .85); u.uHor.value.lerp(og.multiplyScalar(1.12), grey * .8); if (w.dust > .01) { u.uHor.value.lerp(C(.62 * day + .02, .4 * day + .015, .22 * day + .01), w.dust * .8); u.uZen.value.lerp(C(.42 * day, .3 * day, .19 * day), w.dust * .6); }
+    I *= lerp(1, .07, grey) * lerp(1, .5, w.dust); u.uSunVis.value = lerp(1, .04, grey) * lerp(1, .3, w.fog); u.uCloud.value = w.cloud; u.uFg.value = clamp(w.fog * .97 + w.snow * .45 + w.dust * .5 + w.rain * .1, 0, .97); u.uStar.value = night * (1 - grey);
+    u.uCovC.value.copy(u.uSunC.value).multiplyScalar(lerp(.02, 1.25, sstep(-.1, .3, e)) * lerp(1, .42, grey)).lerp(og, grey * .85); u.uShC.value.copy(u.uZen.value).lerp(u.uHor.value, .5).multiplyScalar(lerp(1.05, .72, grey)); u.uGround.value.copy(u.uHor.value).multiplyScalar(.3).lerp(C(.12 * day, .11 * day, .095 * day), .6);
+    const city = this.def.arch === 'jp' ? 1 : .25; u.uGlow.value.setRGB(.05, .034, .03).multiplyScalar(night * city * (1 + grey));
+    G.uNight.value = Math.max(night, sstep(.6, 1, grey) * .25 * (1 - day * .6)); G.uSunCol.value.copy(u.uSunC.value);
+    const fog = G.uFogP.value; fog.x = .000055 + w.cloud * .00006 + w.rain * .0011 + w.fog * .0092 + w.snow * .0022 + w.dust * .004; fog.y = lerp(.0032, .011, w.fog); fog.z = w.rain * .0004 + w.snow * .0006 + .000012;
+    G.uFogCol.value.copy(u.uHor.value).lerp(u.uZen.value, .28).multiplyScalar(.93); G.uFogSun.value.copy(u.uSunC.value).multiplyScalar(.62 * sstep(-.09, .06, e)).lerp(G.uFogCol.value, .35 + grey * .6);
+    const mo = u.uMoon.value; this.shadowDir = this.shadowDir || new THREE.Vector3(); if (e > .015) this.shadowDir.copy(dir); else this.shadowDir.copy(mo); if (this.shadowDir.y < .09) { this.shadowDir.y = .09; this.shadowDir.normalize(); }
+    this.sun.color.copy(u.uSunC.value); this.sun.intensity = I * 1.32 * (e > .015 ? sstep(.0, .05, e) : sstep(.0, -.06, e) * .9) + this.flash * 1.5; this.exposure = 1.12 * ex * lerp(1, 1.18, grey * day); this.rays = sstep(0, .06, e) * sstep(.75, .2, e) * (1 - grey) * 1.1;
+    if (env) { this.envCam.update(this.gfx.r, this.envScene); const rt = this.pmrem.fromCubemap(this.envRT.texture, this._pm); this._pm = rt; this.scene.environment = rt.texture; } this.scene.environmentIntensity = amb * lerp(1.12, 1.7, night);
+  }
+}
+export function buildWater(def, L) {
+  const mat = patch(new THREE.MeshStandardMaterial({ color: new THREE.Color(...def.sea), roughness: .07, metalness: 0, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), 'water', {
+    uniforms: { tW: { value: TX.water }, tH: { value: null } }, vPars: 'attribute float aD; varying float vD;', vrep: [['#include <begin_vertex>', '#include <begin_vertex>\nvD=aD;']],
+    fPars: NOISE_GLSL + 'uniform sampler2D tW; uniform float uTime,uNight,uSnow; varying float vD; uniform vec3 uSunCol; float wF;',
+    rep: [['#include <map_fragment>', `vec2 p=vFogW.xz; float far=smoothstep(80.,1400.,vFogDepth); vec3 a=texture2D(tW,p*.021+uTime*vec2(.011,.006)).xyz+texture2D(tW,p*.053-uTime*vec2(.009,.016)).xyz+texture2D(tW,p*.0047+uTime*vec2(.0021,.001)).xyz*1.2-1.6; vec3 wn=normalize(vec3(a.x*mix(.5,.16,far),1.4,a.y*mix(.5,.16,far)));
+      float sh=smoothstep(0.,9.,vD); vec3 c=mix(diffuse*2.4+vec3(.02,.05,.045),diffuse*.55,sh); float fo=smoothstep(1.5,.0,vD+.55*sin(uTime*.7+nz(p*.02).r*9.)+.6*(nz(p*.09+uTime*.01).r-.5))*smoothstep(.35,.7,nz(p*.21+uTime*.013).b+.12); float cap=smoothstep(.74,.86,nz(p*.013+uTime*.004).a)*.12*(1.-far); wF=clamp(fo*.85+cap,0.,1.); diffuseColor.rgb=mix(c,vec3(.8,.86,.88),wF); diffuseColor.a=mix(smoothstep(-.1,2.6,vD)*.93+.06,1.,wF*.7);`],
+      ['#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(.07,.2,far),.8,wF);'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(wn,0.)).xyz);']] });
+  const n = 96, ext = 5400, g = new THREE.PlaneGeometry(ext * 1, ext * 1, n * 2, n * 2); g.rotateX(-Math.PI / 2); const P = g.attributes.position, D = new Float32Array(P.count); for (let i = 0; i < P.count; i++) D[i] = Math.abs(P.getX(i)) > 2660 || Math.abs(P.getZ(i)) > 2660 ? 20 : L.water - L.terrain(P.getX(i), P.getZ(i)); g.setAttribute('aD', new THREE.BufferAttribute(D, 1));
+  const grp = new THREE.Group(); const m = new THREE.Mesh(g, mat); m.position.y = L.water; m.receiveShadow = false; m.renderOrder = 2; grp.add(m);
+  const o = new THREE.PlaneGeometry(1, 1); o.rotateX(-Math.PI / 2); o.setAttribute('aD', new THREE.BufferAttribute(new Float32Array(4).fill(20), 1)); const F = 9000; for (const [x, z, sx, sz] of [[0, (ext + F) / 2, ext + 2 * F, F], [0, -(ext + F) / 2, ext + 2 * F, F], [(ext + F) / 2, 0, F, ext], [-(ext + F) / 2, 0, F, ext]]) { const q = new THREE.Mesh(o, mat); q.position.set(x, L.water, z); q.scale.set(sx, 1, sz); grp.add(q); q.renderOrder = 2; q.visible = !!def.openSea?.length ? true : true; }
+  return grp;
+}

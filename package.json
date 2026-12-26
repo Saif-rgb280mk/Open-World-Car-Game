@@ -1,0 +1,20 @@
+{
+ "name": "solvane",
+ "private": true,
+ "version": "0.1.0",
+ "type": "module",
+ "scripts": {
+  "dev": "vite --host",
+  "build": "vite build && node tools/prune.mjs",
+  "preview": "vite preview --host"
+ },
+ "dependencies": {
+  "@fontsource/saira-condensed": "^6.0.0",
+  "@fontsource/saira-extra-condensed": "^6.0.0",
+  "three": "^0.188.0"
+ },
+ "devDependencies": {
+  "meshoptimizer": "^1.3.0",
+  "vite": "^8.4.6"
+ }
+}

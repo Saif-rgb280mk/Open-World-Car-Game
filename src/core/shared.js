@@ -1,0 +1,72 @@
+// Shared uniforms + global atmospheric fog. Every material in the game sees these uniforms.
+import * as THREE from 'three';
+export const V3 = THREE.Vector3, C3 = THREE.Color;
+export const G = {
+  uTime: { value: 0 }, uSunDir: { value: new V3(0.4, 0.6, 0.3).normalize() }, uSunCol: { value: new C3(1, 0.9, 0.7) },
+  uFogCol: { value: new C3(0.6, 0.7, 0.8) }, uFogSun: { value: new C3(1, 0.8, 0.5) }, uFogP: { value: new THREE.Vector4(0.00025, 0.004, 0, 0) },
+  uNight: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uMud: { value: new THREE.Color(.19, .145, .1) }, uRain: { value: 0 }, uWind: { value: 0.4 },
+  uLampCol: { value: new C3(1.0, 0.72, 0.42) }, uNoise: { value: null }, uAmb: { value: new C3(1, 1, 1) },
+  uCarPos: { value: new V3() }, uLamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
+};
+const SC = THREE.ShaderChunk;
+SC.fog_pars_vertex = `#ifdef USE_FOG
+varying float vFogDepth; varying vec3 vFogW;
+#endif`;
+SC.fog_vertex = `#ifdef USE_FOG
+vFogDepth = -mvPosition.z;
+{ vec4 fw = vec4(transformed,1.0);
+#ifdef USE_INSTANCING
+fw = instanceMatrix*fw;
+#endif
+vFogW = (modelMatrix*fw).xyz; }
+#endif`;
+SC.fog_pars_fragment = `
+uniform vec3 uFogCol,uFogSun,uSunDir; uniform vec4 uFogP;
+vec3 atmFog(vec3 col, vec3 wp){
+  vec3 d = wp - cameraPosition; float L = length(d); vec3 rd = d/max(L,1e-3);
+  float b = uFogP.y; float ry = abs(rd.y)<1e-3 ? 1e-3 : rd.y;
+  float f = uFogP.x * exp(-b*max(cameraPosition.y,0.0)) * (1.0-exp(-clamp(L*ry*b,-8.0,8.0)))/(ry*b);
+  f = 1.0-exp(-max(f,0.0) - L*uFogP.z);
+  float s = pow(max(dot(rd,uSunDir),0.0),6.0);
+  return mix(col, mix(uFogCol,uFogSun,s*0.75), clamp(f,0.0,1.0));
+}
+#ifdef USE_FOG
+varying float vFogDepth; varying vec3 vFogW;
+#endif`;
+SC.fog_fragment = `#ifdef USE_FOG
+gl_FragColor.rgb = atmFog(gl_FragColor.rgb, vFogW);
+#endif`;
+THREE.Material.prototype.onBeforeCompile = function (s) { Object.assign(s.uniforms, G); };
+export const LAMP_GLSL = `uniform vec4 uLamps[4]; uniform vec3 uLampCol;
+void lampLight(vec3 N,vec3 wp,vec3 alb,inout vec3 df,inout vec3 sp){ vec3 V=normalize(cameraPosition-wp); for(int i=0;i<4;i++){ vec3 d=uLamps[i].xyz-wp; float r2=dot(d,d); vec3 l=d/sqrt(r2+.01); float at=uLamps[i].w/(1.+r2*.018); df+=alb*uLampCol*at*(max(dot(N,l),0.)*2.1+.26*(.75-.25*N.y)); sp+=uLampCol*at*(pow(max(dot(N,normalize(l+V)),0.),240.)*8.+pow(max(dot(N,normalize(l+V)),0.),24.)*.16); } }`;
+/** Patch a built-in material. ops: {vPars,vMain,fPars, rep:[[needle,replacement(frag)]], vrep, uniforms} */
+export function patch(mat, key, o) {
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, G, o.uniforms || {});
+    if (o.vPars) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + o.vPars);
+    if (o.fPars) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + o.fPars);
+    for (const [a, b] of o.vrep || []) s.vertexShader = s.vertexShader.replace(a, b);
+    for (const [a, b] of o.rep || []) s.fragmentShader = s.fragmentShader.replace(a, b);
+  };
+  mat.customProgramCacheKey = () => key;
+  return mat;
+}
+export const NOISE_GLSL = `uniform sampler2D uNoise;
+vec4 nz(vec2 p){return texture2D(uNoise,p);}
+float hash1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+`;
+export const clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t;
+export const sstep = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+export const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
+export function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// value-gradient noise
+const P = new Uint8Array(512); { const r = rng(1337), a = [...Array(256).keys()]; for (let i = 255; i > 0; i--) { const j = (r() * (i + 1)) | 0;[a[i], a[j]] = [a[j], a[i]]; } for (let i = 0; i < 512; i++) P[i] = a[i & 255]; }
+const gr = (h, x, y) => { switch (h & 7) { case 0: return x + y; case 1: return x - y; case 2: return -x + y; case 3: return -x - y; case 4: return 1.4 * x; case 5: return -1.4 * x; case 6: return 1.4 * y; default: return -1.4 * y; } };
+export function noise(x, y, per = 256) {
+  const xf = Math.floor(x), yf = Math.floor(y), u = x - xf, v = y - yf;
+  const m = n => ((n % per) + per) % per & 255;
+  const X = m(xf), X1 = m(xf + 1), Y = m(yf), Y1 = m(yf + 1), fu = u * u * u * (u * (u * 6 - 15) + 10), fv = v * v * v * (v * (v * 6 - 15) + 10);
+  return lerp(lerp(gr(P[P[X] + Y], u, v), gr(P[P[X1] + Y], u - 1, v), fu), lerp(gr(P[P[X] + Y1], u, v - 1), gr(P[P[X1] + Y1], u - 1, v - 1), fu), fv) * 0.75;
+}
+export function fbm(x, y, o = 5, per = 256, g = 0.5) { let a = 0.5, s = 0; for (let i = 0; i < o; i++) { s += a * noise(x, y, per); x *= 2; y *= 2; per *= 2; if (per > 256) per = 256; a *= g; } return s; }
+export function ridge(x, y, o = 5) { let a = 0.5, s = 0, w = 1; for (let i = 0; i < o; i++) { let n = 1 - Math.abs(noise(x, y) * 1.5); n = clamp(n, 0, 1); n *= n; s += n * a * w; w = clamp(n * 1.6, 0, 1); x = x * 2.03 + 17; y = y * 2.03 + 9; a *= 0.5; } return s; }
