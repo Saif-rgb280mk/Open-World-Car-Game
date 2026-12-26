@@ -16,8 +16,16 @@ export class Terrain {
         float gl=dot(g,vec3(.33)); float wB=smoothstep(.42,.62,n3.r*.55+n2.g*.3+n1.b*.2+(.12-gl)*.5+GMIX); g=mix(g,h2,wB); g*=(.66+.68*n1.r)*mix(vec3(1.),vec3(1.12,1.,.8),smoothstep(.45,.72,n1.g))*mix(1.,.82+.36*n3.b,far);
         vec3 bw=pow(abs(wn),vec3(5.)); bw/=bw.x+bw.y+bw.z; vec3 rk=vec3(.24); vec3 rn=vec3(0.); if(vSp.x>.04){
           float ks=.082, kb=.0193; vec3 a=texture2D(tR,wp.zy*ks).rgb,b=texture2D(tR,wp.xy*ks).rgb,A=texture2D(tR,wp.zy*kb+.3).rgb,B=texture2D(tR,wp.xy*kb+.3).rgb; float xz=bw.x/(bw.x+bw.z+1e-4);
-          vec3 sm=mix(b,a,xz), bg=mix(B,A,xz); rk=mix(sm,bg,.3+.55*mid); rk=mix(rk,rk*bg*2.6,.45*mid); vec3 na=texture2D(tRN,wp.zy*ks).xyz*2.-1., nb=texture2D(tRN,wp.xy*ks).xyz*2.-1., NA=texture2D(tRN,wp.zy*kb+.3).xyz*2.-1., NB=texture2D(tRN,wp.xy*kb+.3).xyz*2.-1.; na=mix(na,NA,.35+.55*mid); nb=mix(nb,NB,.35+.55*mid); rn=mix(vec3(nb.x,nb.y,0.),vec3(0.,na.y,na.x),xz); if(bw.y>.5){ vec3 nt=texture2D(tRN,wp.xz*ks).xyz*2.-1.; vec3 t=texture2D(tR,wp.xz*ks).rgb; float k=smoothstep(.5,.85,bw.y); rk=mix(rk,t,k); rn=mix(rn,vec3(nt.x,0.,nt.y),k);} }
-        { float fk=smoothstep(160.,700.,vFogDepth); if(fk>.01&&vSp.x>.04){ vec3 H=mix(texture2D(tR,wp.xy*.0052).rgb,texture2D(tR,wp.zy*.0052).rgb,bw.x/(bw.x+bw.z+1e-4)); rk=mix(rk,mix(vec3(dot(H,vec3(.33)))*vec3(1.02,1.,.97),H,.5)*(.7+.6*n2.r),fk*.85); } } rk*=.78+.5*n1.g;
+          vec3 sm=mix(b,a,xz), bg=mix(B,A,xz); rk=mix(sm,bg,.3+.55*mid); vec3 na=texture2D(tRN,wp.zy*ks).xyz*2.-1., nb=texture2D(tRN,wp.xy*ks).xyz*2.-1., NA=texture2D(tRN,wp.zy*kb+.3).xyz*2.-1., NB=texture2D(tRN,wp.xy*kb+.3).xyz*2.-1.; na=mix(na,NA,.35+.55*mid); nb=mix(nb,NB,.35+.55*mid); rn=mix(vec3(nb.x,nb.y,0.),vec3(0.,na.y,na.x),xz); if(bw.y>.5){ vec3 nt=texture2D(tRN,wp.xz*ks).xyz*2.-1.; vec3 t=mix(texture2D(tR,wp.xz*ks).rgb,texture2D(tR,w2*kb+.6).rgb,.35+.4*mid); float k=smoothstep(.5,.85,bw.y); rk=mix(rk,t,k); rn=mix(rn,vec3(nt.x,0.,nt.y),k);} }
+        { float fk=smoothstep(160.,700.,vFogDepth);
+          if(vSp.x>.04){ float nr=1.-smoothstep(4.,26.,vFogDepth); if(nr>.01){ /* grain and small cracks within a few car lengths */ vec3 u=bw.y>.5?vec3(wp.xz*.43,0.):bw.x>bw.z?vec3(wp.zy*.43,0.):vec3(wp.xy*.43,0.); float dl=dot(texture2D(tR,u.xy).rgb,vec3(.33))/ROCKL; rk*=mix(1.,clamp(.45+.55*dl,.55,1.5),nr*.8); vec3 dn=texture2D(tRN,u.xy).xyz*2.-1.; rn+=(bw.y>.5?vec3(dn.x,0.,dn.y):bw.x>bw.z?vec3(0.,dn.y,dn.x):vec3(dn.x,dn.y,0.))*nr*.45; }
+            /* real rock is one colour with shading in it, not black and white: squeeze the photo's contrast, more so with distance */
+            float l=dot(rk,vec3(.33))/ROCKL; rk*=pow(max(l,.02),-mix(.42,.6,mid)); }
+          if(fk>.01&&vSp.x>.04){ vec3 H=mix(texture2D(tR,wp.xy*.0052).rgb,texture2D(tR,wp.zy*.0052).rgb,bw.x/(bw.x+bw.z+1e-4)); rk=mix(rk,mix(vec3(dot(H,vec3(.33)))*vec3(1.02,1.,.97),H,.5)*(.7+.6*n2.r),fk*.85); } } rk*=.78+.5*n1.g;
+        #if !defined(CRAG) && !defined(STRATA)
+        if(vSp.x>.04){ float bed=nz(vec2(wp.y*.034+n2.r*.16+n1.r*.5,n1.b*.3+.2)).r; rk*=mix(vec3(.80,.79,.80),vec3(1.12,1.07,.98),smoothstep(.36,.62,bed)); rk*=mix(vec3(1.),vec3(1.1,.93,.76),smoothstep(.55,.72,n3.g)*.55); /* rust */
+          float lic=smoothstep(.52,.7,n2.b*.6+n3.r*.4+wn.y*.14)*smoothstep(.1,.6,wn.y); rk=mix(rk,rk*vec3(.84,.93,.64),lic*.55); /* moss where water sits */ }
+        #endif
         #ifdef CRAG
         { float ly=nz(vec2(wp.y*.055+n2.r*.10,n1.g*.2+.7)).r, cr=nz(wp.xz*.012+wp.y*.01).g; rk*=mix(vec3(.60,.43,.31),vec3(.86,.70,.54),smoothstep(.36,.62,ly))*(.74+.5*cr); rk*=mix(1.,.55,smoothstep(.50,.30,n2.g)*.6); }
         #endif
@@ -37,11 +45,11 @@ export class Terrain {
         vec3 c=mix(g,sd,wS); c=mix(c,dt,wD); c=mix(c,rk,wR); 
         float us=clamp(uSnow*1.4-(1.-wn.y)*1.6+e,0.,1.); wN=max(wN,us*(1.-wR*.6)); vec3 sw=vec3(.8); if(wN>.002)sw=mix(texture2D(tSW,wp.xz*.13).rgb,texture2D(tSW,w2*.029).rgb,.3+.5*mid); c=mix(c,sw*vec3(.92,.95,1.)*(.86+.18*n2.r),wN);
         vec3 nm=mix(texture2D(tGN,wp.xz*.235).xyz,texture2D(tDN,wp.xz*.26).xyz,max(wS*.6,wD))*2.-1.; nm.xy*=(1.-mid*.8)*(1.-wS*.5); vec3 sn=vec3((sw.r-.8)*.8,0.,(sw.b-.86)*.8);
-        vec3 pn=mix(vec3(nm.x,0.,nm.y)*.95,rn*1.15,wR); pn=mix(pn,sn,wN); tNrm=normalize(wn+pn); 
-        c*=mix(1.,.6,uWet*(1.-wN)); tRgh=mix(mix(.96,.86,wR),.5,uWet*(.4+.6*wD)); tRgh=mix(tRgh,.6,wN);
+        vec3 pn=mix(vec3(nm.x,0.,nm.y)*.95,rn*1.15,wR); pn=mix(pn,sn,wN); tNrm=normalize(wn+pn); { /* soft shade in hollows, light on ridges, from the same relief */ float cv=dot(pn,vec3(.35,.2,.3)); c*=mix(1.,1.+cv*.18,wR); } 
+        c*=mix(1.,.6,uWet*(1.-wN)); tRgh=mix(mix(.96,.93,wR),.5,uWet*(.4+.6*wD)); tRgh=mix(tRgh,.6,wN);
         c*=.76+.24*smoothstep(-.1,.45,n2.g+.2); diffuseColor.rgb=c;`],
-      ['#include <roughnessmap_fragment>', 'float roughnessFactor=tRgh;'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(tNrm,0.)).xyz);']] });
-    this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02', ironspine: '.06' })[def.id] }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1; if (def.offroad) this.mat.defines.CRAG = 1;
+      ['#include <roughnessmap_fragment>', 'float roughnessFactor=tRgh;'], ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float dry=mix(.3,1.,clamp(uWet+smoothstep(.75,.6,tRgh),0.,1.)); material.specularColor*=dry; material.specularColorBlended*=dry; material.specularF90=dry*.8; }'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(tNrm,0.)).xyz);']] });
+    this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02', ironspine: '.06' })[def.id], ROCKL: ({ shinkawa: '.221', redmesa: '.228', solara: '.39', ironspine: '.39' })[def.id] || '.294' }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1; if (def.offroad) this.mat.defines.CRAG = 1;
     this.buildSplat(); for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) { const m = this.mesh(i * 96, j * 96, 96, 4, 3.2); this.group.add(m); this.sup.push(m); m.userData = { i, j }; }
     this.idx = {};
   }

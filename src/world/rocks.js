@@ -2,6 +2,12 @@
 import * as THREE from 'three'; import { rng, fbm, clamp } from '../core/shared.js';
 export const KINDS = 5, M = 41; // 0-2 boulders, 3 slab, 4 ledge block
 let shapes = null;
+/** height map of a mesh's upper surface, over -1.05..1.05 */
+export function bake(g, e = 1.05) { g = g.index ? g.toNonIndexed() : g.clone(); if (e !== 1.05) g.scale(1.05 / e, 1, 1.05 / e); const P = g.attributes.position;
+  const H = new Float32Array(M * M).fill(-9), st = 2.1 / (M - 1); for (let t = 0; t < P.count; t += 3) { const x = [0, 1, 2].map(q => P.getX(t + q)), y = [0, 1, 2].map(q => P.getY(t + q)), z = [0, 1, 2].map(q => P.getZ(t + q)), D = (z[1] - z[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (z[0] - z[2]); if (Math.abs(D) < 1e-9) continue;
+    for (let i = Math.max(0, Math.ceil((Math.min(...x) + 1.05) / st)); i <= Math.min(M - 1, (Math.max(...x) + 1.05) / st); i++) for (let j = Math.max(0, Math.ceil((Math.min(...z) + 1.05) / st)); j <= Math.min(M - 1, (Math.max(...z) + 1.05) / st); j++) { const X = i * st - 1.05, Z = j * st - 1.05, a = ((z[1] - z[2]) * (X - x[2]) + (x[2] - x[1]) * (Z - z[2])) / D, b = ((z[2] - z[0]) * (X - x[2]) + (x[0] - x[2]) * (Z - z[2])) / D; if (a < -1e-3 || b < -1e-3 || a + b > 1.001) continue; const h = a * y[0] + b * y[1] + (1 - a - b) * y[2]; if (h > H[j * M + i]) H[j * M + i] = h; } }
+  for (let i = 0; i < M * M; i++) if (H[i] < -2) H[i] = -.6; return H;
+}
 function shape(k, low) {
   const sd = k * 1.37 + .4, g = new THREE.IcosahedronGeometry(1, low ? 2 : k > 2 ? 5 : 4), P = g.attributes.position, pl = [];
   if (k < 3) for (let q = 0; q < 9; q++) { const a = q * 2.39 + sd, b = Math.sin(q * 1.7 + sd * 3) * .8; pl.push([Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b), .8 + .12 * ((q * .618 + sd) % 1)]); }
@@ -9,9 +15,7 @@ function shape(k, low) {
   else pl.push([0, 1, .05, .62], [.06, .99, -.05, .64], [0, .12, .99, .5], [0, .1, -.99, .52], [.7, .7, 0, .92], [-.72, .69, 0, .9], [0, .75, .66, .76], [0, .72, -.69, .77]);
   for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); let r = 1; for (const [a, b, c, l] of pl) { const d = x * a + y * b + z * c; if (d * r > l) r = l / d; } const n1 = fbm(x * 2.3 + sd, y * 2.6 + z * 1.9, 3), n2 = fbm(z * 5.2 + sd, x * 4.1 + y * 6, 3), ly = Math.sin(y * (k > 2 ? 15 : 9) + n1 * 5 + sd); r *= 1 + .13 * n1 + .07 * n2 - .045 * clamp(ly * 3, -1, 1) * (1 - y * y); P.setXYZ(i, x * r, y * r, z * r); }
   g.computeVertexNormals(); if (low) return g;
-  const H = new Float32Array(M * M).fill(-9), st = 2.1 / (M - 1); for (let t = 0; t < P.count; t += 3) { const x = [0, 1, 2].map(q => P.getX(t + q)), y = [0, 1, 2].map(q => P.getY(t + q)), z = [0, 1, 2].map(q => P.getZ(t + q)), D = (z[1] - z[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (z[0] - z[2]); if (Math.abs(D) < 1e-9) continue;
-    for (let i = Math.max(0, Math.ceil((Math.min(...x) + 1.05) / st)); i <= Math.min(M - 1, (Math.max(...x) + 1.05) / st); i++) for (let j = Math.max(0, Math.ceil((Math.min(...z) + 1.05) / st)); j <= Math.min(M - 1, (Math.max(...z) + 1.05) / st); j++) { const X = i * st - 1.05, Z = j * st - 1.05, a = ((z[1] - z[2]) * (X - x[2]) + (x[2] - x[1]) * (Z - z[2])) / D, b = ((z[2] - z[0]) * (X - x[2]) + (x[0] - x[2]) * (Z - z[2])) / D; if (a < -1e-3 || b < -1e-3 || a + b > 1.001) continue; const h = a * y[0] + b * y[1] + (1 - a - b) * y[2]; if (h > H[j * M + i]) H[j * M + i] = h; } }
-  for (let i = 0; i < M * M; i++) if (H[i] < -2) H[i] = -.6; return { g, H };
+  return { g, H: bake(g) };
 }
 export const rockShapes = () => shapes || (shapes = Array.from({ length: KINDS }, (_, k) => ({ ...shape(k), low: shape(k, 1) })));
 /** height of a unit rock at local x, z */

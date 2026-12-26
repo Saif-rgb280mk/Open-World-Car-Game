@@ -1,5 +1,8 @@
 // Road graph + terrain heightfield. Pure data (no rendering) so physics, AI and rendering share one truth.
 import { top } from './rocks.js'; import { clamp, lerp, sstep, rng, noise, fbm } from '../core/shared.js';
+/** how far the drawn road surface lies below its centre line at a distance d outside its edge: used by the road mesh and by the physics, so they cannot differ */
+export const SKIRT = { road: [[.9, -.04], [4, -1.15]], city: [[1.6, -.5]] };
+export const skirt = (s, d) => { if (d <= 0 || s.k) return 0; let x0 = 0, y0 = 0; for (const [x, y] of s.e.city ? SKIRT.city : SKIRT.road) { if (d <= x) return y0 + (y - y0) * (d - x0) / (x - x0); x0 = x; y0 = y; } return -9; };
 export const CS = 192, NC = 28, CELL = 8, HALF = CS * NC / 2, N = NC * 24 + 1;
 export const SURF = { asphalt: 0, gravel: 1, dirt: 2, grass: 3, sand: 4, snow: 5, mud: 6, rock: 7, walk: 8, water: 9 };
 export const RT = { // hw half width, lanes per direction, speed limit (m/s), st: shader style, grade max
@@ -101,7 +104,15 @@ export class Layout {
     all.forEach((s, i) => { s.y = h[i]; s.k = kind[i]; });
   }
   sampleCity() { for (const e of this.edges) if (!e.S) { const L = Math.hypot(e.b.x - e.a.x, e.b.z - e.a.z), n = Math.max(1, Math.round(L / 25)); e.S = []; for (let i = 0; i <= n; i++) { const t = i / n; e.S.push({ x: lerp(e.a.x, e.b.x, t), z: lerp(e.a.z, e.b.z, t), y: lerp(e.a.y, e.b.y, t), k: 0 }); } } }
+  /** where a side road runs alongside or into a bigger one, it takes that road's exact height until the two part, then eases back to its own */
+  merge() {
+    const rank = e => (e.city ? 1e3 : 0) + e.T.hw * 10 - this.edges.indexOf(e) * 1e-3, ES = [...this.edges].sort((a, b) => rank(b) - rank(a));
+    for (const e of ES) { if (e.city) continue; const S = e.S, n = S.length; if (n < 4) continue; for (const end of [0, 1]) { const N0 = end ? e.b : e.a, O = this.edges.filter(o => o !== e && o.S && rank(o) > rank(e) && (N0.edges.includes(o) || o.S.some(q => (q.x - N0.x) ** 2 + (q.z - N0.z) ** 2 < 22500))); if (!O.length) continue; let last = 0, from = -1; const at = i => S[end ? n - 1 - i : i]; let run = 0;
+      for (let i = 1; i < n - 1; i++) { const s = at(i); run += Math.hypot(s.x - at(i - 1).x, s.z - at(i - 1).z); let hit = null, bd = e.T.hw + 1.5;
+        if (run < 140) for (const o of O) for (let q = 0; q < o.S.length - 1; q++) { const a = o.S[q], b = o.S[q + 1], ux = b.x - a.x, uz = b.z - a.z, L2 = ux * ux + uz * uz || 1, t = ((s.x - a.x) * ux + (s.z - a.z) * uz) / L2; if (t < 0 || t > 1) continue; const d = Math.hypot(s.x - a.x - ux * t, s.z - a.z - uz * t) - o.T.hw, y = a.y + (b.y - a.y) * t; if (d < bd && Math.abs(y - s.y) < (N0.edges.includes(o) ? 4 : 1.8)) { bd = d; hit = y; } }
+        if (hit != null) { last = hit - s.y; from = run; s.y = hit; } else if (from >= 0) { const f = Math.min(60, e.len0 || 60), k = 1 - sstep(0, f, run - from); if (k <= 0) break; s.y += last * k; } else if (run > 140) break; } } } }
   conform() {
+    this.merge();
     const H = this.H, W = new Float32Array(N * N), WH = new Float32Array(N * N), D = this.roadD;
     for (const e of this.edges) { if (e.city) continue; const hw = e.T.hw, S = e.S; for (let q = 0; q < S.length; q++) { const s = S[q]; if (s.k) continue; const R = 72, i0 = Math.max(0, Math.ceil((s.x - R + HALF) / CELL)), i1 = Math.min(N - 1, Math.floor((s.x + R + HALF) / CELL)), j0 = Math.max(0, Math.ceil((s.z - R + HALF) / CELL)), j1 = Math.min(N - 1, Math.floor((s.z + R + HALF) / CELL));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(i * CELL - HALF - s.x, j * CELL - HALF - s.z) - hw; if (d > R - hw) continue; const k = j * N + i, w = 1 / Math.pow(Math.max(0.8, d + 1), 3); W[k] += w; WH[k] += w * s.y; if (d < D[k]) D[k] = d; } } }
@@ -124,17 +135,24 @@ export class Layout {
   terrain(x, z) { const fx = clamp((x + HALF) / CELL, 0, N - 1.001), fz = clamp((z + HALF) / CELL, 0, N - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * N + i, H = this.H; const a = H[k], b = H[k + 1], c = H[k + N], d = H[k + N + 1]; return u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v); }
   /** nearest road segment around point. out: seg, lat (signed), along, y */
   road(x, z, yRef, out, maxOver = 0) {
-    out.seg = null; let best = 1e9; const c = this.hash.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (!c) return out;
-    for (let i = 0; i < c.length; i++) { const s = c[i], px = x - s.ax, pz = z - s.az, t = px * s.dx + pz * s.dz; const tt = t < 0 ? 0 : t > s.L ? s.L : t; const qx = px - s.dx * tt, qz = pz - s.dz * tt, d = Math.sqrt(qx * qx + qz * qz) - s.hw; if (d > maxOver) continue; const y = s.ay + (s.by - s.ay) * tt / s.L; const dy = yRef == null ? 0 : Math.abs(y - yRef); if (yRef != null && dy > 3.2) continue; const score = Math.max(d, -s.hw * 0.5) + dy * 2 + (s.e.T.surf ? 1.5 : 0) + Math.abs(t - tt) * 4; if (score < best) { best = score; out.seg = s; out.lat = px * -s.dz + pz * s.dx; out.d = d; out.along = tt; out.y = y; } }
+    out.seg = null; let best = 1e9, nT = 0; const TP = this._tp || (this._tp = []), TE = this._te || (this._te = []); const c = this.hash.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (!c) return out;
+    for (let i = 0; i < c.length; i++) { const s = c[i], px = x - s.ax, pz = z - s.az, t = px * s.dx + pz * s.dz; const tt = t < 0 ? 0 : t > s.L ? s.L : t; const qx = px - s.dx * tt, qz = pz - s.dz * tt, d = Math.sqrt(qx * qx + qz * qz) - s.hw; if (d > maxOver) continue; const y = s.ay + (s.by - s.ay) * tt / s.L; const dy = yRef == null ? 0 : Math.abs(y - yRef); if (yRef != null && dy > 3.2) continue; if (t > -.01 && t < s.L + .01) { TP[nT] = y + skirt(s, d); TE[nT++] = s.e; } const score = Math.max(d, -s.hw * 0.5) + dy * 2 + (s.e.T.surf ? 1.5 : 0) + Math.abs(t - tt) * 4; if (score < best) { best = score; out.seg = s; out.lat = px * -s.dz + pz * s.dx; out.d = d; out.along = tt; out.y = y; } }
+    if (out.seg) { /* where roads merge, the higher surface is the one you see and drive on */ let m = out.y + skirt(out.seg, out.d); const lim = out.y + .8; for (let i = 0; i < nT; i++) if (TP[i] > m && TP[i] <= lim && TE[i] !== out.seg.e) m = TP[i]; out.top = m; }
     return out;
   }
+  /** is there another road's driving surface here, at this height? Barriers and rails must leave it open */
+  onOther(x, z, y, e, m = .3) { const c = this.hash.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (c) for (const s of c) { if (s.e === e) continue; const px = x - s.ax, pz = z - s.az, t = px * s.dx + pz * s.dz; if (t < -1 || t > s.L + 1) continue; if (Math.abs(px * -s.dz + pz * s.dx) < s.hw + m && Math.abs(s.ay + (s.by - s.ay) * t / s.L - y) < 2.4) return true; } return false; }
+  /** the closest point of any road, however far away */
+  nearRoad(x, z) { let b = null, m = 1e18; for (const e of this.edges) for (let i = 0; i < e.S.length - 1; i++) { const p = e.S[i], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < m && !p.k) { m = d; b = [e, i]; } } const p = b[0].S[b[1]], q = b[0].S[b[1] + 1]; return { x: p.x, z: p.z, y: p.y, yaw: Math.atan2(q.x - p.x, q.z - p.z), e: b[0], i: b[1] }; }
+  /** cars turn back here, before the drawn ground ends */
+  get edge() { return HALF - 60; }
   block(x, z) { const c = this.blockHash.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (c) for (const b of c) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return b; return null; }
   /** ground query for physics. o: {h, surf, road} */
   ground(x, z, yRef, o) {
-    const r = this._r || (this._r = {}); this.road(x, z, yRef, r, 2.8); const t = this.terrain(x, z); let h = t, sf = -1; o.road = null; o.bridge = 0;
-    if (r.seg) { let y = r.y; if (r.d > 0.6) y -= (r.d - 0.6) * 0.19; const on = r.d < 0.9; if (on || y > t) { h = y; sf = r.d < 0.15 ? (r.seg.e.T.surf || 0) : 1; if (r.seg.e.city && r.d > 0) sf = 0; } o.road = r.seg; o.lat = r.lat; o.along = r.along; o.d = r.d; o.bridge = r.seg.k; }
+    const r = this._r || (this._r = {}); this.road(x, z, yRef, r, 4); const t = this.terrain(x, z); let h = t, sf = -1; o.road = null; o.bridge = 0;
+    if (r.seg) { const y = r.seg.k === 2 ? r.y : r.top; if (r.seg.k === 2 && r.d < 2.8 || r.d < .3 && y > t - .25 || y > t) { h = y; sf = r.d < 0.15 ? (r.seg.e.T.surf || 0) : 1; if (r.seg.e.city && r.d > 0) sf = 0; } o.road = r.seg; o.lat = r.lat; o.along = r.along; o.d = r.d; o.bridge = r.seg.k; }
     if (this.blocks.length) { const b = this.block(x, z); if (b && yRef < b.y + 3.2 && !(o.bridge && h > b.y + 2)) { h = b.y + 0.15; sf = SURF.walk; } }
-    if (sf < 0) { if (t > yRef + 6) { h = yRef; } sf = this.surfAt(x, z, t); if (h < this.water - 0.05 && h > this.water - 3) sf = SURF.water; }
+    if (sf < 0) { if (t > yRef + 3) { const q = this.road(x, z, yRef, this._r2 || (this._r2 = {}), 4.5); if (q.seg && q.seg.k === 2) h = q.y; /* between a tunnel's wall and the rock. Anywhere else a hill is a hill */ } sf = this.surfAt(x, z, t); if (h < this.water - 0.05 && h > this.water - 3) sf = SURF.water; }
     o.h = h; o.surf = sf; return o;
   }
   /** crawlable boulders and earth ramps: shared by physics (here) and drawing (props) */

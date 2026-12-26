@@ -28,6 +28,10 @@ npm run build    # writes the finished site to dist/
 
 Tests: `node tools/testphys.mjs`, `node tools/testdrift.mjs`, `node tools/testrace.mjs <map>`.
 
+Ground and collision checks: `node tools/testclimb.mjs [map] [cars]` (drives up hillsides and reports how far the ground ever gets above the wheels), `node tools/testslope.mjs` (every car on perfect slopes: climbing, stalling, sliding back), `node tools/testsolid.mjs [map] [cars]` (rams boulders and cliffs).
+
+The road mesh and the physics share one height function: `Layout.ground()` with the edge profile `SKIRT` in `src/world/layout.js`. Change the shape of a road there, never in one place only.
+
 `car.html` and `glb.html` are development viewers. `glb.html` can also show reference models from `public/dev`, which are not in this repository.
 
 ## Performance readout
