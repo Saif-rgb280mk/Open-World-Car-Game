@@ -42,15 +42,19 @@ Ironspine is the rock climbing map: 8.4 km square, eleven climbing mounts, each 
 
 The four wheel drive cars have a drive selector, top left, or `N` and `J` on a keyboard:
 
-| Mode | What it does |
-| --- | --- |
-| 2H | Rear wheels only |
-| 4H | All four wheels, for normal driving |
-| 4HLc | All four, centre locked |
-| 4LL | Low gears: slow and strong |
-| 4LLc | Low gears, everything locked: most grip on rock |
+| Mode | Drive front/rear | Gearing | Centre | Off the gas on a steep hill |
+| --- | --- | --- | --- | --- |
+| 2H | 0/100 | high | open | runs away, use the brake |
+| 4H | 50/50 | high | open | runs away, use the brake |
+| 4HLc | 50/50 | high | locked | slightly held back; stays put once stopped |
+| 4LL | 50/50 | low, x2.72 | open | slows to a stop and holds |
+| 4LLc | 50/50 | low, x2.72 | locked, axles too | slows hardest and holds |
 
-Low gears can only be picked below 40 km/h. On Ironspine the game picks a mode itself until you touch the selector. The mini map is off by default: Settings, Driving, Mini map.
+The numbers are in `RANGE` in `src/sim/vehicle.js`. Low gears can only be picked below 40 km/h. The car never changes mode by itself. On a hill the brake holds the car; tap it twice to reverse.
+
+Every car can also shift by hand and hold a chosen speed (two rows, top left). Those rows and the mini map can be switched in Settings, Driving.
+
+Hill tests: `node tools/testhill.mjs [cars] [surface] [degrees]` on perfect slopes, `node tools/testhold.mjs [cars] [modes]` on the rock map.
 
 ## Performance readout
 
