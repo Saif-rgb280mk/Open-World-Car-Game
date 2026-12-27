@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { G, patch, NOISE_GLSL, clamp, lerp } from '../core/shared.js';
-import { TX } from '../core/textures.js'; import { RIP_GLSL, MUD_GLSL } from './wake.js';
+import { TX } from '../core/textures.js'; import { RIP_GLSL, MUD_GLSL } from './wake.js'; import { SNOW_GLSL } from './snow.js';
 import { Geo } from '../core/geo.js';
-import { RT, SKIRT } from './layout.js'; const CE = SKIRT.city[0], RE = SKIRT.road;
-export function roadMaterial() {
-  return patch(new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 'road', {
-    uniforms: { tA: { value: TX.asphalt }, tAN: { value: TX.asphaltN }, tS: { value: TX.dirt }, tSN: { value: TX.dirtN } },
+import { RT, SKIRT, BANK, bankY } from './layout.js'; const CE = SKIRT.city[0], RE = SKIRT.road;
+export function roadMaterial(winter) {
+  const m = patch(new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 'road', {
+    uniforms: { tA: { value: TX.asphalt }, tAN: { value: TX.asphaltN }, tS: { value: TX.dirt }, tSN: { value: TX.dirtN }, tSW: { value: TX.snow } },
     vPars: 'attribute vec4 aR; attribute vec3 aQ; varying vec4 vR; varying vec3 vQ; varying vec3 vWN;', vrep: [['#include <begin_vertex>', '#include <begin_vertex>\nvR=aR;vQ=aQ;vWN=normal;']],
     fPars: NOISE_GLSL + `varying vec4 vR; varying vec3 vQ; varying vec3 vWN; uniform sampler2D tA,tAN,tS,tSN; uniform float uWet,uSnow,uNight,uRain,uTime; uniform vec3 uLampCol; float rRgh,rRefl,mudW=0.; vec3 rNrm;
       float ln(float x,float w){float a=fwidth(x);return 1.-smoothstep(w-a,w+a,abs(x));}
-      float dash(float s,float p,float f){float a=fwidth(s)/p*.7+.001;float m=fract(s/p);return smoothstep(0.,a,m)*(1.-smoothstep(f,f+a,m));}` + RIP_GLSL + MUD_GLSL,
+      float dash(float s,float p,float f){float a=fwidth(s)/p*.7+.001;float m=fract(s/p);return smoothstep(0.,a,m)*(1.-smoothstep(f,f+a,m));}` + (winter ? SNOW_GLSL : RIP_GLSL + MUD_GLSL),
     rep: [['#include <map_fragment>', `
       float lat=vR.x, s=vR.y, nd=vR.z, hw=vR.w, st=floor(vQ.x+.5), al=abs(lat); vec3 wp=vFogW; vec2 uv=vec2(lat,s);
       vec4 n1=nz(wp.xz*.0113), n2=nz(wp.xz*.06), n3=nz(wp.xz*.37); float far=smoothstep(35.,230.,vFogDepth);
@@ -34,13 +34,30 @@ export function roadMaterial() {
         float gt=smoothstep(hw-1.2,hw+.1,al)*(st>2.5?1.:.7); c=mix(c,c*vec3(1.02,.94,.82),gt*.5); 
       } 
       vec3 grv=mix(texture2D(tS,wp.xz*.29).rgb,texture2D(tS,wp.zx*.071).rgb,.25+.5*far); float gg=dot(grv,vec3(.33)); grv=(st>9.5&&st<10.5?mix(vec3(gg),grv,.35)*vec3(1.5,1.42,1.32):grv*1.12)*(.72+.45*n3.r)*(.82+.36*n2.r);
+      #ifndef WINTER
       if(!paved){ float rut=1.-smoothstep(.25,.75,abs(al-1.25+.25*(n2.r-.5))); c=grv*(st>11.5?vec3(.55,.5,.46):vec3(1.))*(1.-rut*.28); nm=(texture2D(tSN,wp.xz*.29).xyz*2.-1.)*vec3(1.3,1.3,1.); nm.x+=.5*(smoothstep(.2,.8,al)-smoothstep(1.7,2.3,al))*sign(lat)*(1.-far); rRgh=st>11.5?.55:.97; float ed=smoothstep(hw-1.4,hw+.6,al+n2.r*1.2-.6); c=mix(c,grv*vec3(.62,.72,.4),ed*.55); if(st>11.5){ vec3 mc2; vec2 mg; float mr,mw; vec2 sd=vec2(dFdx(al),dFdy(al)); vec2 jx=dFdx(wp.xz),jy=dFdy(wp.xz); float dt=jx.x*jy.y-jx.y*jy.x; sd=abs(dt)>1e-9?vec2(sd.x*jy.y-sd.y*jx.y,sd.y*jx.x-sd.x*jy.x)/dt:vec2(0.); if(dot(sd,sd)>1.)sd=normalize(sd); mudAt(wp.xz,al,s,sd,n2.r+.036*al,normalize(vWN).y,far,mc2,mg,mr,mw); mc2*=clamp(.62+1.15*gg,.7,1.5); float k=1.-smoothstep(hw+.1,hw+1.1,al+n2.r*2.4-1.2)*.75; c=mix(c,mc2,k); nm=mix(nm,vec3(-mg*1.25,1.),k); rRgh=mix(rRgh,mr,k); mudW=mw*k; } }
-      else { c=mix(c,grv,shoulder); rRgh=mix(rRgh,.97,shoulder); nm.xy*=mix(.55,1.4,shoulder); }
+      else
+      #endif
+      { c=mix(c,grv,shoulder); rRgh=mix(rRgh,.97,shoulder); nm.xy*=mix(.55,1.4,shoulder); }
       nm.xy*=1.-.8*far;
       // snow cover
-      float sn=clamp(uSnow*1.5-.35+(n2.r-.5)*.9+smoothstep(hw*.6,hw+1.,al)*.7*uSnow-.95*uSnow*(1.-smoothstep(.16,.42,abs(abs(al-hw*.42)-.78)+(n1.r-.5)*.3))*(.75+.5*n1.a),0.,1.)*step(.01,uSnow); c=mix(c,vec3(.78,.83,.92)*(.84+.3*n1.r*n2.r+.08*n3.r),sn*.9); nm.xy=mix(nm.xy,(n1.ra-.5)*.9*(1.-far),sn*.7); rRgh=mix(rRgh,.6,sn);
+      #ifdef WINTER
+      float uS=max(0.,uSnow-.62)*1.5;
+      #else
+      #define uS uSnow
+      #endif
+      float sn=clamp(uS*1.5-.35+(n2.r-.5)*.9+smoothstep(hw*.6,hw+1.,al)*.7*uS-.95*uS*(1.-smoothstep(.16,.42,abs(abs(al-hw*.42)-.78)+(n1.r-.5)*.3))*(.75+.5*n1.a),0.,1.)*step(.01,uS); c=mix(c,vec3(.78,.83,.92)*(.84+.3*n1.r*n2.r+.08*n3.r),sn*.9); nm.xy=mix(nm.xy,(n1.ra-.5)*.9*(1.-far),sn*.7); rRgh=mix(rRgh,.6,sn);
+      float icy=0.;
+      #ifdef WINTER
+      { sDep=vFogDepth; sEye=vFogW-cameraPosition; vec3 sc; vec2 sg; float sr; snowAt(wp.xz,.55,far,sc,sg,sr); float bank=smoothstep(hw-.55,hw+.30,al+n2.r*.7-.35+(n3.r-.5)*.3); float grit=smoothstep(.50,.72,n3.g*.6+n2.b*.4)*(1.-far*.6);
+        if(st>14.5){ /* ice road: swept clear, scraped, frosted at the edges */ iceAt(wp.xz,far,smoothstep(.60,.72,n2.r+.5*smoothstep(hw-2.,hw,al)-.1)*.9,c,sg,rRgh); float scr=smoothstep(.02,.0,abs(nz(vec2(lat*.21,s*.017)).g-.5))+smoothstep(.02,.0,abs(nz(vec2(lat*.33+.4,s*.023)).r-.5)); c+=scr*.05*(1.-far); nm.xy=-sg/.8; icy=1.-smoothstep(.12,.4,rRgh); bank=smoothstep(hw-.2,hw+.9,al+n2.r); }
+        else if(st>12.5){ /* packed snow: grey and hard, polished where wheels run, with grit in it */ float tl=st>13.5?abs(al-.86):abs(abs(al-hw*.46)-.80); float tr=(1.-smoothstep(.16,.52,tl+(n2.r-.5)*.22))*(vQ.y>1.5?.4:1.); float tread=nz(vec2(lat*1.9,s*.55)).b, cl=nz(wp.xz*.9).g;
+          vec3 pk=mix(sc*vec3(.90,.93,.97),vec3(.44,.485,.555)*(.80+.34*n3.r),.45+.5*tr); pk*=.90+.16*tread-.10*tr*n2.a; pk=mix(pk,vec3(.22,.19,.16)*(.7+.6*n3.b),grit*(st>13.5?.16:.30)*(.4+.6*(1.-tr))); c=pk; nm.xy=-sg*mix(.75,.25,tr)/.8+vec2(cl-.5,tread-.5)*.28*(1.-far)*(1.-tr*.6); float ed=smoothstep(.10,.34,tl)-smoothstep(.34,.62,tl); nm.x+=ed*sign(lat)*.12*(1.-far); rRgh=mix(.80,.50,tr); }
+        float ik=st>14.5?0.:blackK(wp.xz)*step(vQ.y,.5)*(st>13.5?0.:1.)*(1.-smoothstep(hw-.2,hw+.1,al)); if(ik>.01){ vec3 ci; vec2 ig; float ir; iceAt(wp.xz,far,0.,ci,ig,ir); c=mix(c,mix(c*.45,ci*1.5,.65),ik*.92); nm.xy=mix(nm.xy,-ig,ik); rRgh=mix(rRgh,min(ir,.14),ik); icy=max(icy,ik); }
+        /* ploughed bank: clean snow on top, thrown grit and grey crust low down on the road side */ vec3 bk=sc*(.93+.10*n3.r); bk=mix(bk,vec3(.36,.33,.30),(st>14.5?0.:.62)*smoothstep(1.5,.1,al-hw+n3.b*.9)*smoothstep(.38,.62,n3.r*.5+n2.g*.5)); vec2 lump=(nz(wp.xz*.55).rg-.5)*.9; c=mix(c,bk,bank); nm.xy=mix(nm.xy,-sg/.8+lump*(1.-far),bank); rRgh=mix(rRgh,.85,bank); icy*=1.-bank; rutAt(wp.xz,c,nm.xy,rRgh); }
+      #endif
       // wetness: puddles fill low spots
-      float pud=smoothstep(.36,.62,n1.a*.55+n2.a*.45+.18*(uWet-.5))*(1.-shoulder)*(paved?1.:.7); float film=uWet*(1.-sn)*(vQ.y>2.5?0.:1.); float w=film*mix(.55,1.,pud); if(st>11.5&&!paved){ w=max(w*.4,mudW); film*=.35; } 
+      float pud=smoothstep(.36,.62,n1.a*.55+n2.a*.45+.18*(uWet-.5))*(1.-shoulder)*(paved?1.:.7); float film=uWet*(1.-sn)*(vQ.y>2.5?0.:1.); float w=film*mix(.55,1.,pud); if(st>11.5&&!paved){ w=max(w*.4,mudW); film*=.35; } w=max(w,icy*.62); 
       c*=mix(1.,.5,film*(1.-.35*mk)); nm.xy*=1.-w*.93; rRgh=mix(rRgh,mix(.3,.05,pud),film*(1.-shoulder*.6));
       if(uRain>.02){ vec2 g=wp.xz*3.2; vec2 id=floor(g); float t=fract(uTime*1.35+hash1(id)); vec2 q=fract(g)-.5+.25*(vec2(hash1(id+3.),hash1(id+9.))-.5); float rr=length(q); float rp=sin((rr-t*.5)*52.)*smoothstep(.09,.0,abs(rr-t*.5))*(1.-t); nm.xy+=normalize(q+1e-4)*rp*.5*uRain*pud*(1.-far); }
       rNrm=normalize(normalize(vWN)+vec3(nm.x,0.,nm.y)*.8); float ndv=max(0.,dot(normalize(cameraPosition-wp),normalize(mix(normalize(vWN),rNrm,.5)))); rRefl=clamp((.03+.97*pow(1.-ndv,4.))*w*1.15,0.,.92)*(1.-shoulder*.8);
@@ -49,11 +66,11 @@ export function roadMaterial() {
       if(vQ.y>2.5) totalEmissiveRadiance+=c*vec3(1.,.8,.55)*(.65+.7*(1.-smoothstep(0.,6.,abs(mod(s,12.)-6.))));
       diffuseColor.rgb=c;`],
     ['#include <roughnessmap_fragment>', 'float roughnessFactor=rRgh;'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(rNrm,0.)).xyz);'],
-    ['#include <opaque_fragment>', 'gl_FragColor=vec4(outgoingLight,1.-rRefl);']] });
+    ['#include <opaque_fragment>', 'gl_FragColor=vec4(outgoingLight,1.-rRefl);']] }); if (winter) m.defines = { ...m.defines, WINTER: 1 }; return m;
 }
 /** Build all road meshes, junctions, rails, bridges and tunnels */
 export function buildRoads(L, col, matStruct) {
-  const group = new THREE.Group(), mat = roadMaterial(), EX = { aR: 4, aQ: 3 }; const conc = new Map();
+  const group = new THREE.Group(), mat = roadMaterial(L.winter), EX = { aR: 4, aQ: 3 }; const conc = new Map();
   const cell = (x, z) => { const k = Math.floor(x / 400) + ',' + Math.floor(z / 400); let g = conc.get(k); if (!g) conc.set(k, g = new Geo({ aB: 4 })); return g; };
   const add = (g) => { if (g.empty) return; const m = new THREE.Mesh(g.build(), mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1; group.add(m); m.userData.road = 1; };
   const STEEL = [.62, .64, .66], CON = [.62, .61, .58], MET = [2, 6, 0, 0], PLAIN = [0, 7, 0, 0];
@@ -61,14 +78,14 @@ export function buildRoads(L, col, matStruct) {
     const S = e.S, T = e.T, hw = T.hw, n = S.length; let g = new Geo(EX), acc = 0; const jA = e.a.junction, jB = e.b.junction; const rA = e.city ? 0 : Math.max(...e.a.edges.map(q => q.T.hw)) * 0.75, rB = e.city ? 0 : Math.max(...e.b.edges.map(q => q.T.hw)) * 0.75;
     const fr = i => { const a = S[Math.max(0, i - 1)], b = S[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
     const cut0 = e.city ? (e.a.x === e.b.x ? e.city.hwZ(e.city.zs.indexOf(e.a.z)) : e.city.hwX(e.city.xs.indexOf(e.a.x))) : 0, cut1 = e.city ? (e.a.x === e.b.x ? e.city.hwZ(e.city.zs.indexOf(e.b.z)) : e.city.hwX(e.city.xs.indexOf(e.b.x))) : 0;
-    let base = -1; const rows = [];
-    const row = (x, y, z, dx, dz, s, k, up) => { const nd = Math.min(jA ? s - cut0 : 1e3, jB ? e.len - s - cut1 : 1e3); const half = s < e.len / 2 ? 1 : -1; g.at.aQ = [T.st, k === 2 ? 3 : (e.city ? 1 : 0), e.city ? half : (T.lamps ? 6 : 0)]; const br = k > 0; const nx = -dz, nz = dx; const P = e.city ? [[-hw - CE[0], CE[1]], [-hw, 0], [0, 0], [hw, 0], [hw + CE[0], CE[1]]] : br ? [[-hw - 1, 0], [-hw * .5, 0], [0, 0], [hw * .5, 0], [hw + 1, 0]] : [[-hw - RE[1][0], RE[1][1]], [-hw - RE[0][0], RE[0][1]], [-hw * .5, 0], [0, 0], [hw * .5, 0], [hw + RE[0][0], RE[0][1]], [hw + RE[1][0], RE[1][1]]]; const b = g.v; for (const [l, dy] of P) { g.at.aR = [l, s, nd, hw]; g.vert(x + nx * l, y + dy, z + nz * l, up[0], up[1], up[2], 0, 0); } if (base >= 0 && rows.n === P.length) for (let q = 0; q < P.length - 1; q++) g.i.push(base + q, base + q + 1, b + q + 1, base + q, b + q + 1, b + q); base = b; rows.n = P.length; rows.k = k; };
+    let base = -1; const rows = [], H4 = s => T.bank ? [s.bp || 0, s.bm || 0] : 0;
+    const BP = T.bank ? [-hw * .5, 0, hw * .5] : 0; const row = (x, y, z, dx, dz, s, k, up, h) => { const nd = Math.min(jA ? s - cut0 : 1e3, jB ? e.len - s - cut1 : 1e3); const half = s < e.len / 2 ? 1 : -1; g.at.aQ = [T.st, k === 2 ? 3 : (e.city ? 1 : 0), e.city ? half : (T.lamps ? 6 : 0)]; const br = k > 0; const nx = -dz, nz = dx; const P = e.city ? [[-hw - CE[0], CE[1]], [-hw, 0], [0, 0], [hw, 0], [hw + CE[0], CE[1]]] : h && !br ? [...BANK.map(([d, q]) => [-hw - d, bankY(d, h[1])]).reverse(), [-hw, 0], ...BP.map(l => [l, 0]), [hw, 0], ...BANK.map(([d]) => [hw + d, bankY(d, h[0])])] : br ? [[-hw - 1, 0], [-hw * .5, 0], [0, 0], [hw * .5, 0], [hw + 1, 0]] : [[-hw - RE[1][0], RE[1][1]], [-hw - RE[0][0], RE[0][1]], [-hw * .5, 0], [0, 0], [hw * .5, 0], [hw + RE[0][0], RE[0][1]], [hw + RE[1][0], RE[1][1]]]; const b = g.v; for (const [l, dy] of P) { g.at.aR = [l, s, nd, hw]; let ux = up[0], uy = up[1], uz = up[2]; if (h && !br && Math.abs(l) >= hw) { /* the bank's own slope, for the light on it */ const d = Math.abs(l) - hw, q = l > 0 ? h[0] : h[1], sl = (bankY(Math.min(4, d + .5), q) - bankY(Math.max(0, d - .5), q)) / (Math.min(4, d + .5) - Math.max(0, d - .5)) * Math.sign(l); ux -= nx * sl; uz -= nz * sl; const m = Math.hypot(ux, uy, uz); ux /= m; uy /= m; uz /= m; } g.vert(x + nx * l, y + dy, z + nz * l, ux, uy, uz, 0, 0); } if (base >= 0 && rows.n === P.length) for (let q = 0; q < P.length - 1; q++) g.i.push(base + q, base + q + 1, b + q + 1, base + q, b + q + 1, b + q); base = b; rows.n = P.length; rows.k = k; };
     if (e.city) { const [dx, dz] = fr(0), L0 = e.len; for (let q = 0; q <= 6; q++) { const s = lerp(cut0, L0 - cut1, q / 6); row(e.a.x + dx * s, e.a.y, e.a.z + dz * s, dx, dz, s, 0, [0, 1, 0]); } add(g); continue; }
     for (let i = 0; i < n; i++) {
       const s = S[i], [dx, dz] = fr(i), a = S[Math.max(0, i - 1)], b = S[Math.min(n - 1, i + 1)], gr = (b.y - a.y) / (Math.hypot(b.x - a.x, b.z - a.z) || 1), ul = Math.hypot(gr, 1); const up = [-dx * gr / ul, 1 / ul, -dz * gr / ul]; const k = i < n - 1 ? (s.k && S[i + 1].k ? s.k : 0) : (s.k && S[i - 1].k ? s.k : 0); const kp = i > 0 ? (s.k && S[i - 1].k ? s.k : 0) : k;
-      if (i > 0 && kp !== k) { row(s.x, s.y, s.z, dx, dz, s.s, kp, up); base = -1; }
-      row(s.x, s.y, s.z, dx, dz, s.s, k, up);
-      if (g.v > 420) { add(g); g = new Geo(EX); base = -1; row(s.x, s.y, s.z, dx, dz, s.s, k, up); }
+      if (i > 0 && kp !== k) { row(s.x, s.y, s.z, dx, dz, s.s, kp, up, H4(s)); base = -1; }
+      row(s.x, s.y, s.z, dx, dz, s.s, k, up, H4(s));
+      if (g.v > 420) { add(g); g = new Geo(EX); base = -1; row(s.x, s.y, s.z, dx, dz, s.s, k, up, H4(s)); }
       if (i === n - 1) break;
       // structures per segment
       const q = S[i + 1], [ex, ez] = fr(i + 1), c = cell(s.x, s.z), nd = Math.min(s.s, e.len - s.s), segk = s.k && q.k ? s.k : 0; const pt = (p, fx, fz, l, y) => [p.x - fz * l, p.y + y, p.z + fx * l]; const cur = Math.abs(dx * ez - dz * ex);

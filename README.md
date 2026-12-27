@@ -2,7 +2,7 @@
 
 Solvane, an open-world 3D driving and racing game that runs in a phone browser. Built with Three.js and Vite.
 
-50 fictional cars, six maps, 81 events, traffic, police, weather, day and night, a garage with paint, parts and tuning, and saved progress. Controls: touch, keyboard and gamepad.
+51 fictional cars, seven maps, 93 events, traffic, police, weather, day and night, a garage with paint, parts and tuning, and saved progress. Controls: touch, keyboard and gamepad.
 
 ## Run it
 
@@ -37,6 +37,12 @@ The road mesh and the physics share one height function: `Layout.ground()` with 
 Climb test: `node tools/testcrawl.mjs "<cars>" "[event name]" [drive mode]` drives the rock trails and reports time, back-offs and resets.
 
 ## Off-road driving
+
+Skarnfell is the snow map: packed snow, deep powder and lake ice are separate surfaces (`src/sim/vehicle.js`, ids 10 to 12), and every off-road car gets winter tyres there. Snow tests: `node tools/testsnow.mjs [cars]`. Snow drawing and tyre tracks: `src/world/snow.js`.
+
+The first screen offers Continue, New game, Load game and Play offline. Save slots are in `src/game/saves.js`; the offline copy is `src/core/offline.js` with `public/sw.js`, and the build writes its file list. Upgrades are free.
+
+New cars: add a line to `src/cars/specs.js` and to `tools/blender/cockpits.py`, then `sh tools/cars.sh <python with bpy> <work folder> <car id>`.
 
 Ironspine is the rock climbing map: 8.4 km square, eleven climbing mounts, each with marked ways up and down. The other maps are 5.4 km square.
 

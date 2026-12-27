@@ -342,6 +342,21 @@ def trims(c, at, curve, T, B, RX, RY, RZ):
             x = s * (hw + .02); a, e = -(ax - c['wr'] - .17), ax - c['wrR'] - .17; T('slider', [(x, a, gc - .02), (x, e, gc - .02)], .034, 'trim', 12); [T('leg', [(x, y, gc - .02), (s * hw * .7, y, gc + .06)], .02, 'trim', 8) for y in np.linspace(a + .1, e - .1, 3)]
         if g('spare'):
             z = lerp(gc, H, .47); y = -zR + .17; R = c['wr'] * .97; O.append(tube('carrier', [(0, -zR - .02, z), (0, y, z)], .06, M['trim'], 12)); c['meta']['spare'] = [0, z, -y, R]
+    if off: # trail kit, each piece its own switch in the spec sheet
+        if g('pods'):
+            for x in (-.42, -.15, .15, .42):
+                o = Vector((x, yF - .075, zb + .235)); O.extend([lathe('pod', [(.012, .06), (.05, .048), (.078, .016), (.082, -.012), (.078, -.02), (.072, -.016)], M['gloss'], 32, o, (0, 1, 0)), lathe('pbowl', [(.072, .002), (.052, -.016), (.024, -.03), (0, -.032)], M['bowl'], 28, o + Vector((0, -.006, 0)), (0, -1, 0)), lathe('pled', [(.02, -.014), (.017, -.004), (0, -.003)], M['head'], 18, o + Vector((0, -.006, 0)), (0, -1, 0))])
+        if g('snork'):
+            xs = -(hw * c['rw'] + .05); y = -(c['cz'] - .12); T('snorkel', ck.spline([(-hw * .93, y - .36, c['cy'] - .1), (-hw * .97, y - .16, c['cy'] - .02), (xs - .06, y + .02, c['cy'] + .12), (xs - .02, -(c['wsT'] + .03), H - .16), (xs - .015, -(c['wsT'] + .0), H + .08)], 6), .036, 'plastic', 14); B((xs - .015, -(c['wsT'] + .03), H + .13), (.1, .13, .11), 'plastic', .02)
+        zr2 = H + .1; yb = -c['roofR'] - .55
+        if g('boards'):
+            for k, m in ((0, 'red'), (1, 'gloss')): B((-hw * .42, yb - .1, zr2 + .03 + .045 * k), (.3, 1.05, .034), m, .012); [B((-hw * .42 + u, yb - .1 + v, zr2 + .05 + .045 * k), (.035, .05, .014), m, .004) for u in (-.09, 0, .09) for v in np.linspace(-.42, .42, 8)]
+            T('shaft', [(hw * .5, yb - .55, zr2 + .03), (hw * .5, yb + .22, zr2 + .03)], .016, 'steel', 10); B((hw * .5, yb + .34, zr2 + .035), (.2, .28, .02), 'red', .01); B((hw * .12, yb, zr2 + .11), (.42, .62, .2), 'plastic', .03); B((hw * .12, yb, zr2 + .215), (.44, .64, .02), 'gloss', .008)
+        if g('beacon'):
+            for s in (1, -1): O.append(lathe('beacon', [(.045, 0), (.045, .03), (.036, .075), (0, .085)], M['tail'], 20, (s * hw * .62, -c['roofR'] - .12, H + .09), (0, 0, 1)))
+        if g('flaps'):
+            for yw in (-ax, ax):
+                for s in (1, -1): B((s * hw * .93, yw + c['wr'] + .15, gc + .07), (.3, .014, .3), 'plastic', .005)
     if g('rack') or (off and g('lamps')) or car_is(c, 'raptor', 'buggy', 'defend', 'cruiser'):
         y0, y1 = -(c['wsT'] - .12), -c['roofR'] - .1; z = H + .075; x = hw * c['rw'] * .8
         if not c['bed'] and not car_is(c, 'buggy'):
@@ -380,7 +395,8 @@ def cabin(c, T, B, RX, RY, RZ):
     if not race or c['car']['cat'] == 'Race' and c['car']['id'] == 'raidenRC': seat(-drv, ys)
     if g('bp2') is not None or off and c['car']['id'] not in ('buggy', 'raptor'): B((0, ys + .84, fl + .22), (hw * 1.3, .48, .16), 'leather', .05, RX(.08), O, 3); B((0, ys + 1.12, fl + .5), (hw * 1.3, .14, .52), 'leather', .05, RX(-.24), O, 3); [B((s * .34, ys + 1.22, fl + .82), (.24, .08, .13), 'leather', .035, RX(-.2), O, 3) for s in (1, -1)]
     B((0, (-c['cz'] - dz) / 2, fl - .02), (hw * 1.62, dz * -1 + cz + .1, .03), 'cloth', .004)
-    # dashboard: cowl roll, instrument hood, centre stack, vents
+    # dashboard stand-in, seen only from outside at a distance; the hero car gets the real cabin of cab.py instead
+    a0 = len(O)
     dy = cy - .07; yd = -cz + .17; V = []; prof = [(-.14, .02), (0, .035), (.12, .022), (.19, -.01), (.205, -.05), (.18, -.1), (.13, -.17), (.11, -.3)]; X = np.linspace(-1, 1, 25)
     for t in X: k = .06 * abs(t) ** 3; V += [(t * wh * .93, yd + a - k * 1.2, dy + e - k * .3) for a, e in prof]
     m = len(prof); O.append(new_object('dash', V, [(i * m + j, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1) for i in range(24) for j in range(m - 1)], M['leather'])); T('dashtrim', [(t * wh * .92, yd + .206 - .072 * abs(t) ** 3, dy - .05 - .018 * abs(t) ** 3) for t in np.linspace(-1, 1, 25)], .006, 'satin', 6)
@@ -392,6 +408,7 @@ def cabin(c, T, B, RX, RY, RZ):
         x = s * wh * .985; c0_ = max(ys - .675, -c['cz'] + .05); B((x, (c0_ + ys + .375) / 2, fl + (cy - fl) * .5), (.03, ys + .375 - c0_, (cy - fl) * .92), 'leather', .012); B((x - s * .035, ys - .1, fl + (cy - fl) * .6), (.07, .5, .05), 'leather', .02, None, O, 3); B((x - s * .02, ys - .45, fl + (cy - fl) * .82), (.012, .13, .02), 'satin', .005)
     T('col', [(drv, yd + .1, dy - .09), (drv, yd + .31, dy - .045)], .032, 'leather', 12)
     B((0, ym - .06, H - .16), (.23, .03, .06), 'gloss', .014); B((0, ym - .044, H - .16), (.215, .002, .05), 'mirror', .001)
+    c.setdefault('opt', {})['dash'] = O[a0:] + [o for o in O[:a0] if o.name.startswith('liner')]; del O[a0:]; O[:] = [o for o in O if not o.name.startswith('liner')]
     meta = c['meta']; meta['wheelPos'] = [drv, dy - .035, -(yd + .335)]; meta['gauge'] = {'x': drv, 'y': dy + .012, 'z': -(yd + .165)}; meta['eye'] = [drv, min(fl + .99 * hs - .12, H - .19), -(ys + .13)]
     if race or car_is(c, 'buggy'):
         r, mt = .021, 'satin'; y2 = ys + .5; yt = c['wsT'] * -1 + .06; tp = H - .085; xt = hw * c['rw'] * .82; xb = hw * .8

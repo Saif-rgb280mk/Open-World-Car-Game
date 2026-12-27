@@ -65,3 +65,5 @@ table{border-collapse:collapse;width:100%;font-size:17px}td,th{padding:6px 8px 6
 
 .cw{position:absolute;left:calc(var(--sl) + var(--mw));top:var(--st);width:168px;display:flex;flex-direction:column;gap:4px;text-shadow:none;pointer-events:auto}.cw[hidden],.cw [hidden]{display:none!important}.cw>div{display:flex;gap:3px}.cw button,.cw .mdb{position:relative;height:34px;min-width:38px;padding:0;display:grid;place-content:center;text-align:center;background:rgba(16,19,18,.5);color:var(--pa);touch-action:none}.cw button:active{background:var(--ac)}.cw .mdb{flex:1}.cw .mdb.on{background:rgba(242,240,232,.92);color:var(--ink)}.cw svg{width:18px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round}.cw b{display:block;font:800 16px/1 var(--h)}.cw small{display:block;font:600 10px/1.1 var(--b);opacity:.85}
 @media(orientation:portrait){.hascw .wt{top:calc(var(--st) + 150px);left:50%}}
+
+.svb{position:absolute;right:var(--sr);top:calc(var(--st, 10px) + 76px);background:var(--dk);color:var(--pa);box-shadow:none;font-size:18px;min-height:42px;padding:4px 14px}.sv .row{min-height:58px}.sv .row .btn{font-size:18px;padding:4px 14px}.sv .note{margin:4px 0 6px}

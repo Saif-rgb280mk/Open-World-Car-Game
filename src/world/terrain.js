@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G, patch, NOISE_GLSL, sstep, clamp, fbm } from '../core/shared.js';
-import { TX } from '../core/textures.js'; import { RIP_GLSL, MUD_GLSL } from './wake.js';
+import { TX } from '../core/textures.js'; import { RIP_GLSL, MUD_GLSL } from './wake.js'; import { SNOW_GLSL } from './snow.js';
 import { CS, NC, CELL, HALF, N, SURF } from './layout.js';
 /** mean brightness of each map's rock photo, as shader text */
 export const rockL = id => ({ shinkawa: '.221', redmesa: '.228', solara: '.39', ironspine: '.39' })[id] || '.294';
@@ -10,12 +10,14 @@ export class Terrain {
     this.mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), 'terrain', {
       uniforms: { tG: { value: TX.grass }, tGN: { value: TX.grassN }, tG2: { value: TX.grass2 }, tR: { value: TX.rock }, tRN: { value: TX.rockN }, tS: { value: TX.sand }, tD: { value: TX.dirt }, tDN: { value: TX.dirtN }, tSW: { value: TX.snow } },
       vPars: 'attribute vec4 aSp; varying vec4 vSp; varying vec3 vWN;', vrep: [['#include <begin_vertex>', '#include <begin_vertex>\nvSp=aSp; vWN=normal;']],
-      fPars: NOISE_GLSL + 'varying vec4 vSp; varying vec3 vWN; uniform sampler2D tG,tGN,tG2,tR,tRN,tS,tD,tDN,tSW; uniform float uWet,uSnow,uTime; float tRgh,bogR=0.,bogK=0.; vec3 tNrm;' + RIP_GLSL + MUD_GLSL,
+      fPars: def.winter ? NOISE_GLSL + 'varying vec4 vSp; varying vec3 vWN; uniform sampler2D tR,tRN; uniform float uWet,uSnow,uTime,uIce; float tRgh,bogR=0.,bogK=0.,tRefl=0.; vec3 tNrm;' + SNOW_GLSL : NOISE_GLSL + 'varying vec4 vSp; varying vec3 vWN; uniform sampler2D tG,tGN,tG2,tR,tRN,tS,tD,tDN,tSW; uniform float uWet,uSnow,uTime; float tRgh,bogR=0.,bogK=0.; vec3 tNrm;' + RIP_GLSL + MUD_GLSL,
       rep: [['#include <map_fragment>', `
         vec3 wp=vFogW; vec3 wn=normalize(vWN); vec4 n1=nz(wp.xz*.0021), n2=nz(wp.xz*.031), n3=nz(wp.xz*.0093+.37); float far=smoothstep(45.,320.,vFogDepth), mid=smoothstep(14.,90.,vFogDepth);
         vec2 w2=vec2(wp.x*.8-wp.z*.6,wp.x*.6+wp.z*.8);
+        #ifndef WINTER
         vec3 gA=texture2D(tG,wp.xz*.235).rgb, gB=texture2D(tG,w2*.049).rgb; vec3 g=mix(gA,gB,.25+.55*mid); vec3 h2=mix(texture2D(tG2,w2*.21).rgb,texture2D(tG2,wp.xz*.043).rgb,.25+.55*mid);
         float gl=dot(g,vec3(.33)); float wB=smoothstep(.42,.62,n3.r*.55+n2.g*.3+n1.b*.2+(.12-gl)*.5+GMIX); g=mix(g,h2,wB); g*=(.66+.68*n1.r)*mix(vec3(1.),vec3(1.12,1.,.8),smoothstep(.45,.72,n1.g))*mix(1.,.82+.36*n3.b,far);
+        #endif
         vec3 bw=pow(abs(wn),vec3(5.)); bw/=bw.x+bw.y+bw.z; vec3 rk=vec3(.24); vec3 rn=vec3(0.); if(vSp.x>.04){
           float ks=.082, kb=.0193; vec3 a=texture2D(tR,wp.zy*ks).rgb,b=texture2D(tR,wp.xy*ks).rgb,A=texture2D(tR,wp.zy*kb+.3).rgb,B=texture2D(tR,wp.xy*kb+.3).rgb; float xz=bw.x/(bw.x+bw.z+1e-4);
           vec3 sm=mix(b,a,xz), bg=mix(B,A,xz); rk=mix(sm,bg,.3+.55*mid); vec3 na=texture2D(tRN,wp.zy*ks).xyz*2.-1., nb=texture2D(tRN,wp.xy*ks).xyz*2.-1., NA=texture2D(tRN,wp.zy*kb+.3).xyz*2.-1., NB=texture2D(tRN,wp.xy*kb+.3).xyz*2.-1.; na=mix(na,NA,.35+.55*mid); nb=mix(nb,NB,.35+.55*mid); rn=mix(vec3(nb.x,nb.y,0.),vec3(0.,na.y,na.x),xz); if(bw.y>.5){ vec3 nt=texture2D(tRN,wp.xz*ks).xyz*2.-1.; vec3 t=mix(texture2D(tR,wp.xz*ks).rgb,texture2D(tR,w2*kb+.6).rgb,.35+.4*mid); float k=smoothstep(.5,.85,bw.y); rk=mix(rk,t,k); rn=mix(rn,vec3(nt.x,0.,nt.y),k);} }
@@ -34,6 +36,14 @@ export class Terrain {
         #ifdef STRATA
         float st=nz(vec2(wp.y*.021+n1.r*.12,.3)).r; rk*=mix(vec3(.78,.7,.66),vec3(1.24,1.12,1.),smoothstep(.34,.62,st)); 
         #endif
+        #ifdef WINTER
+        sDep=vFogDepth; sEye=vFogW-cameraPosition; { /* rock only where the snow cannot lie, everything else is powder; the lake is ice wherever the ground is at its level, which is also how the wheels know */
+          float rl=(dot(rk,vec3(.33))-.24)*.5*(1.-mid), hold=wn.y+(n2.r-.5)*.22+(n3.g-.5)*.10-rl*.5; float wR=(1.-smoothstep(.66,.78,hold))*(1.-smoothstep(.80,.9,wn.y)); wR*=1.-.55*smoothstep(.52,.62,n2.g)*far;
+          vec3 c; vec2 sg; float sr; float ic=1.-smoothstep(.05,.075,wp.y-uIce); if(ic<.999){ snowAt(wp.xz,smoothstep(.86,.98,wn.y),max(mid*.75,far),c,sg,sr); }
+          if(ic>.001){ vec3 ci; vec2 ig; float ir; float dr=driftK(wp.xz); iceAt(wp.xz,mid,dr,ci,ig,ir); c=mix(c,ci,ic); sg=mix(sg,ig,ic); sr=mix(sr,ir,ic); float nv=max(0.,dot(normalize(cameraPosition-wp),wn)); tRefl=ic*(1.-dr)*clamp(.05+.95*pow(1.-nv,4.),0.,.72)*(1.-smoothstep(.12,.3,ir)*.6); }
+          rutAt(wp.xz,c,sg,sr); c*=mix(1.,.86+.14*n2.r+.10*(n1.g-.5),1.-ic);
+          rk=mix(rk,vec3(dot(rk,vec3(.33))),.68)*vec3(.70,.74,.82); vec3 pn=mix(vec3(-sg.x,0.,-sg.y),rn*1.15,wR); tNrm=normalize(wn+pn); c=mix(c,rk,wR); tRgh=mix(sr,.92,wR); diffuseColor.rgb=c; }
+        #else
         vec3 sd=mix(texture2D(tS,wp.xz*.14).rgb,texture2D(tS,w2*.031).rgb,.3+.5*mid)*(.82+.36*n1.r);
         #ifdef STRATA
         sd*=mix(vec3(1.05,.84,.68),vec3(1.05,.64,.44),smoothstep(.02,.3,vSp.x+n2.r*.12));
@@ -50,9 +60,10 @@ export class Terrain {
         vec3 pn=mix(vec3(nm.x,0.,nm.y)*.95,rn*1.15,wR); pn=mix(pn,sn,wN); tNrm=normalize(wn+pn); { /* soft shade in hollows, light on ridges, from the same relief */ float cv=dot(pn,vec3(.35,.2,.3)); c*=mix(1.,1.+cv*.18,wR); } 
         float bog=smoothstep(.68,.80,vSp.z+(n3.r-.5)*.06)*wD*(1.-wR)*(1.-wN); if(bog>.01){ vec3 mc; vec2 mg; float mr,mw; mudAt(wp.xz,-1.,0.,vec2(0.),nz(wp.xz*.06).r+.054,wn.y,mid,mc,mg,mr,mw); c=mix(c,mc,bog); pn=mix(pn,vec3(-mg.x,0.,-mg.y),bog); tNrm=normalize(wn+pn); bogR=mr; bogK=bog; }
         c*=mix(1.,.6,uWet*(1.-wN)); tRgh=mix(mix(.96,.93,wR),.5,uWet*(.4+.6*wD)); tRgh=mix(tRgh,.6,wN); tRgh=mix(tRgh,min(tRgh,bogR),bogK);
-        c*=.76+.24*smoothstep(-.1,.45,n2.g+.2); diffuseColor.rgb=c;`],
-      ['#include <roughnessmap_fragment>', 'float roughnessFactor=tRgh;'], ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float dry=mix(.3,1.,clamp(uWet+smoothstep(.75,.6,tRgh),0.,1.)); material.specularColor*=dry; material.specularColorBlended*=dry; material.specularF90=dry*.8; }'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(tNrm,0.)).xyz);']] });
-    this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02', ironspine: '.06' })[def.id], ROCKL: rockL(def.id) }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1; if (def.offroad) this.mat.defines.CRAG = 1;
+        c*=.76+.24*smoothstep(-.1,.45,n2.g+.2); diffuseColor.rgb=c;
+        #endif`],
+      ['#include <roughnessmap_fragment>', 'float roughnessFactor=tRgh;'], ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float dry=mix(.3,1.,clamp(uWet+smoothstep(.75,.6,tRgh),0.,1.)); material.specularColor*=dry; material.specularColorBlended*=dry; material.specularF90=dry*.8; }'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(tNrm,0.)).xyz);'], ...(def.winter ? [['#include <opaque_fragment>', 'gl_FragColor=vec4(outgoingLight,1.-tRefl);']] : [])] });
+    this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02', ironspine: '.06' })[def.id] || '0.', ROCKL: rockL(def.id) }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1; if (def.offroad) this.mat.defines.CRAG = 1; if (def.winter) this.mat.defines.WINTER = 1; G.uIce.value = def.ice ?? -1e4;
     this.buildSplat(); for (let j = 0; j < NC / 4; j++) for (let i = 0; i < NC / 4; i++) { const m = this.mesh(i * 96, j * 96, 96, 4, 3.2); this.group.add(m); this.sup.push(m); m.userData = { i, j }; }
     this.idx = {};
   }

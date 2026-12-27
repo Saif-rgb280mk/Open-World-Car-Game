@@ -1,5 +1,5 @@
 // Live readout of what the renderer, the physics and the sound engine are really doing. Toggle: ••• > gauge button, Settings > Graphics, F3, or #debug in the address.
-const SURF = ['asphalt', 'gravel', 'dirt', 'grass', 'sand', 'snow', 'mud', 'rock', 'pavement', 'water'];
+const SURF = ['asphalt', 'gravel', 'dirt', 'grass', 'sand', 'snow', 'mud', 'rock', 'pavement', 'water', 'packed snow', 'powder', 'ice'];
 const GOV = { full: 'full sharpness', try: 'testing a softer step', eased: 'eased for smoothness', capped: 'browser fps cap, kept sharp', off: 'adaptive off' };
 export class Debug {
   constructor(g) { this.g = g; this.t = 0; this.ring = new Float32Array(120); this.i = this.n = 0; const e = this.e = document.createElement('pre'); e.id = 'dbg'; e.hidden = true; document.body.append(e); addEventListener('keydown', k => { if (k.code === 'F3') { k.preventDefault(); this.show(this.e.hidden); } }); }

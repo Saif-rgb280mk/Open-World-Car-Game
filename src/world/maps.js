@@ -1,4 +1,4 @@
-// The six worlds. Each is its own geography, road network, architecture, flora, climate and event list.
+// The seven worlds. Each is its own geography, road network, architecture, flora, climate and event list.
 import { clamp, lerp, sstep, noise, fbm, ridge } from '../core/shared.js';
 import { SURF } from './layout.js';
 const f = (x, z, s, o = 5) => fbm(x / s + 37.2, z / s + 11.7, o), r = (x, z, s, o = 5) => ridge(x / s + 5.3, z / s + 71.1, o);
@@ -216,3 +216,36 @@ MAPS.push({
   ],
 });
 const FL6 = [[0, 985, 190, 66], [-420, 860, 100, 68], [0, -760, 60, 262], [1120, -220, 90, 84], [-640, 330, 90, 74], [60, -1640, 80, 92]];
+
+/* 7 ───────────── SKARNFELL: deep winter. Every height here comes from base(), which the drawn ground and the tyres both read */
+const ICE = 30, FL7 = [[-656, 500, 190, 47], [2080, -1500, 80, 196], [-1500, -1650, 70, 214], [900, 2150, 70, 92]];
+MAPS.push({
+  id: 'skarnfell', size: 32, name: 'Skarnfell', sub: 'Deep winter', env: 'Packed snow, powder, frozen lake, high peaks',
+  desc: 'A mountain valley in the middle of winter. Ploughed roads between snow banks, forest trails under spruce, open powder and a lake frozen solid. Winter tyres help. Low range helps more.',
+  climate: { flurry: 5, clear: 4, snow: 3, cloudy: 3, fog: 1 }, startHour: 14.3, sun: .5, winter: 1, ice: ICE, arch: 'alpine', flora: ['spruce', 'spruce', 'spruce', 'pine', 'dead'], tint: { grass: [.72, .8, .72], rock: [.86, .9, .97], sand: [.9, .93, .97] }, water: -60, dry: 1, sea: [.1, .2, .25], snowLine: -99,
+  base(x, z) {
+    const w = 150 * f(x, z, 900, 3), v1 = Math.abs(z - 420 - 190 * Math.sin(x / 900 + .4) + w), v2 = Math.abs(x + 1500 + 130 * Math.sin(z / 480) - w), v3 = Math.abs(x - 2050 + 120 * Math.sin(z / 560) + w), v4 = Math.hypot((x - 250) / 1.9, z - 1950) - 260;
+    const val = Math.min(sstep(250, 1250, v1), sstep(150, 900, v2), sstep(150, 900, v3), sstep(0, 800, v4)), north = sstep(500, -1500, z);
+    let h = 44 + 12 * f(x, z, 330, 4) + 4 * f(x, z, 90, 3) + val * (70 + lerp(330, 760, north) * r(x, z, 1300, 6)) + 26 * val * f(x, z, 130, 4) + sstep(900, 2300, z) * 40 + sstep(300, -1700, z) * 120 * (1 - val * .5);
+    h += 5.5 * Math.pow(Math.abs(Math.sin(x / 74 + 1.7 * f(x, z, 260, 2))), 1.6) * sstep(.32, .05, val) * sstep(500, 760, Math.abs(z - 600)); /* wind-blown whalebacks on the open snowfields */
+    const lk = Math.hypot((x - 780) / 1.6, z - 760 - .12 * (x - 780)) + 70 * f(x, z, 270, 3); h = lerp(ICE - 7, h, sstep(250, 470, lk)); if (lk > 440) h = Math.max(h, ICE + 3); h = Math.max(h, ICE); /* the ice: perfectly level, and the same number for the wheels */
+    for (const [cx, cz, R, y] of FL7) h = lerp(h, y, rad(x, z, cx, cz, R, 130)); return h;
+  },
+  surf(x, z, h, L) { return h > ICE + .3 && L.slope(x, z) > .95 ? S.rock : S.powder; },
+  roads(b) {
+    b.grid({ id: 's', xs: range(-782, -530, 84), zs: [424, 500, 576], y: 47, style: 'alpine' }); const n = (...a) => b.node(...a);
+    n('W', -2850, 380); n('Ga', -1500, 180); n('Hut', -1500, -1650); n('Pass', 150, -2050); n('Cirq', 2080, -1500); n('Ea', 2050, 380); n('E', 2900, 300); n('Lw', 235, 700); n('Le', 1370, 800); n('Mid', 780, 745); n('Cn', 780, 540); n('Cs', 780, 960); n('Sh', 700, 1330); n('So', 900, 2150); n('Sw', -900, 1950); n('Ri', -520, -700); n('Bowl', 900, -900); n('Fo', -1900, 1200);
+    b.path('plowed', ['W', [-2400, 420], [-1950, 300], 'Ga', [-1150, 330], 's0,1'], { name: 'Valley Road West' }); b.path('plowed', ['s3,1', [-250, 420], [80, 330], [520, 250], [1000, 250], [1520, 330], 'Ea', [2450, 420], 'E'], { name: 'Valley Road East' });
+    b.path('snowpass', ['Ga', [-1540, -250], [-1430, -700], { hp: [-1450, -800, -1560, -1500], n: 5, w: 105 }, 'Hut'], { name: 'Storm Hairpins' }); b.path('snowpass', ['Hut', [-1100, -1850], [-650, -1900], [-250, -2130], 'Pass'], { name: 'High Traverse' }); b.path('snowpass', ['Pass', [600, -2180], [1100, -1950], [1600, -1780], 'Cirq'], { name: 'Glacier Balcony' }); b.path('snowpass', ['Cirq', { hp: [2100, -1360, 2000, -500], n: 6, w: 110 }, [2080, -120], 'Ea'], { name: 'Raven Descent' });
+    b.path('snowroad', ['s2,2', [-560, 820], [-250, 980], [180, 1230], 'Sh', [1250, 1280], [1650, 1000], [1900, 700], 'Ea'], { name: 'Lakeshore' }); b.path('snowroad', ['s1,2', [-760, 900], [-860, 1400], 'Sw', [-400, 2180], [250, 2050], 'So'], { name: 'Spruce Road' });
+    b.path('snowtrail', ['Sh', [820, 1600], [640, 1850], 'So'], { name: 'Woodcutter Trail', noTunnel: 1 }); b.path('snowtrail', ['Ga', [-1800, 520], [-2000, 850], 'Fo', [-1700, 1620], [-1250, 1850], 'Sw'], { name: 'Wolf Trail', noTunnel: 1 }); b.path('snowtrail', ['s1,0', [-690, 180], [-560, -250], 'Ri', [-350, -1150], [-120, -1650], 'Pass'], { name: 'Ridge Climb', noTunnel: 1, grade: .34 }); b.path('snowtrail', ['Ri', [-50, -640], [420, -720], 'Bowl', [1250, -560], [1350, -100], [1520, 330]], { name: 'Powder Bowl', noTunnel: 1 });
+    b.path('iceroad', ['Lw', [330, 640], [520, 560], 'Cn', [1050, 590], [1270, 690], 'Le'], { name: 'Ice Road North' }); b.path('iceroad', ['Le', [1260, 890], [1020, 930], 'Cs', [540, 910], [350, 810], 'Lw'], { name: 'Ice Road South' }); b.path('iceroad', ['Cn', 'Mid', 'Cs'], { name: 'Ice Cross' });
+    b.path('snowroad', ['Lw', [60, 640], [-120, 560], [-330, 520], 's3,1'], { name: 'Lake Gate' }); b.path('snowroad', ['Le', [1480, 900], [1650, 1000]], {});
+  },
+  spots: [['Skarn Village', 's1,1'], ['Frozen Lake', 'Mid'], ['Storm Hut', 'Hut'], ['Skarn Pass', 'Pass'], ['Glacier Cirque', 'Cirq'], ['Powder Bowl', 'Bowl'], ['Wolf Camp', 'Fo'], ['Woodcutter Lodge', 'So']],
+  start: ['s3,1', 's2,1'], garages: ['s1,2'], shops: ['s2,1'],
+  events: [
+    { t: 'offroad', n: 'Ridge Climb', p: ['s1,0', 'Ri', 'Pass'] }, { t: 'mountain', n: 'Storm Hairpins', p: ['Ga', 'Hut'] }, { t: 'touge', n: 'Raven Descent', p: ['Cirq', 'Ea'] }, { t: 'drift', n: 'Ice Ballet', p: ['Lw', 'Cn', 'Le', 'Cs'], closed: 1 }, { t: 'sprint', n: 'Valley Sprint', p: ['s3,1', 'Ea', 'E'] }, { t: 'circuit', n: 'Lakeshore Rally', p: ['s2,2', 'Sh', 'Ea', 's3,1'], laps: 1 },
+    { t: 'offroad', n: 'Powder Bowl', p: ['s1,0', 'Ri', 'Bowl'] }, { t: 'offroad', n: 'Wolf Trail', p: ['Ga', 'Fo', 'Sw'] }, { t: 'trial', n: 'Woodcutter Trial', p: ['Sh', 'So', 'Sw'], off: 1 }, { t: 'checkpoint', n: 'Winter Post', p: ['s1,1', 'Sw', 'So', 'Sh'] }, { t: 'mountain', n: 'High Traverse', p: ['Hut', 'Pass', 'Cirq'] }, { t: 'speed', n: 'Valley Trap', p: ['s3,1', 'Ea'] },
+  ],
+});

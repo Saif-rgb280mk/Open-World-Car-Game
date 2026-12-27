@@ -23,6 +23,13 @@ class Skin(ck.Body):
         P = ck.Body._eval_core(self, th, t)
         return P if self.disp is None else self.disp(P)
 
+def load(f):
+    """spec sheet by id; a car with `like` goes through the special cases of that car and keeps its own name in gid"""
+    C = {x['id']: x for x in json.load(open(f))}
+    for x in C.values():
+        if x.get('like'): x['gid'] = x['id']; x['id'] = x['like']
+    return C
+
 def make(car):
     S = car['shape']; g = lambda k, d=None: S.get(k) if S.get(k) is not None else d
     hw = S['W'] / 2; zF = S['wb'] / 2 + S['fo']; zR = zF - S['L']; gc = S['gc']; H = S['H']; wr = S['wr']; wrR = g('wrR', wr); ax = S['wb'] / 2
@@ -151,7 +158,7 @@ def cut(c, q):
         if min(u for u, _ in p) < 0: r = [q for q in p if q[0] >= 0]; p = r + [(-u, v) for u, v in reversed(r)]
         poly = rp(p, .018) if len(p) < 12 else p; C.add_view('tail%d' % i, poly, 'rear'); tails.append(('tail%d' % i, G, poly))
     y0 = c['gc'] + .08; dfh = g('diff', .2); m_ = c['modern']; kd = .8 if m_ and c['mid'] else .64
-    if not c['off']: C.add_view('diff', rp([(-hw * kd, y0 - .02), (hw * kd, y0 - .02), (hw * kd * .86, y0 + dfh * .8), (hw * kd * .5, y0 + dfh * 1.0), (-hw * kd * .5, y0 + dfh * 1.0), (-hw * kd * .86, y0 + dfh * .8)], .03), 'rear')
+    if not c['off'] and not g('nodiff'): C.add_view('diff', rp([(-hw * kd, y0 - .02), (hw * kd, y0 - .02), (hw * kd * .86, y0 + dfh * .8), (hw * kd * .5, y0 + dfh * 1.0), (-hw * kd * .5, y0 + dfh * 1.0), (-hw * kd * .86, y0 + dfh * .8)], .03), 'rear')
     gmin = min([v for G in F.get('grilles', []) for _, v in G['p']] + [9]); ct = min(.05, gmin - c['gc'] - .014)
     if m_: # black lower body: chin, sills with a rising rear kick, tail skirt
         a0, a1 = -(c['ax'] - c['wr'] - .02), c['ax'] - c['wrR'] - .02; z0 = c['gc']; C.add_view('sill', rp([(a0, z0 - .05), (a1, z0 - .05), (a1 + .03, z0 + .19), (a1 - .1, z0 + .17), (a1 - .42, z0 + .085), (a0 - .03, z0 + .062)], .03), 'side'); C.add_view('chin', [(-hw * 1.2, z0 - .05), (hw * 1.2, z0 - .05), (hw * 1.2, z0 + ct), (-hw * 1.2, z0 + ct)], 'front') if ct > .015 else None; C.add_view('chin', [(-hw * 1.2, z0 - .05), (hw * 1.2, z0 - .05), (hw * 1.2, z0 + .045), (-hw * 1.2, z0 + .045)], 'rear')
@@ -199,7 +206,7 @@ def build(car, q=1):
     import dress; dress.dress(c); return c
 
 if __name__ == '__main__':
-    cars = {x['id']: x for x in json.load(open(sys.argv[1]))}; out = sys.argv[2]; os.makedirs(out, exist_ok=True)
+    cars = load(sys.argv[1]); out = sys.argv[2]; os.makedirs(out, exist_ok=True)
     for i in sys.argv[3:]:
         t = time.time(); bpy.ops.wm.read_factory_settings(use_empty=True)
         try: c = __import__('formula').build(cars[i]) if cars[i]['shape'].get('formula') else build(cars[i]); n = emit.write(c, os.path.join(out, i + '.raw')); print(i, n, 'tris %.1fs' % (time.time() - t), flush=True)

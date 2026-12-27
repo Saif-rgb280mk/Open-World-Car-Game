@@ -2,23 +2,30 @@
 import { top } from './rocks.js'; import { clamp, lerp, sstep, rng, noise, fbm } from '../core/shared.js';
 /** how far the drawn road surface lies below its centre line at a distance d outside its edge: used by the road mesh and by the physics, so they cannot differ */
 export const SKIRT = { road: [[.9, -.04], [4, -1.15]], city: [[1.6, -.5]] };
-export const skirt = (s, d) => { if (d <= 0 || s.k) return 0; let x0 = 0, y0 = 0; for (const [x, y] of s.e.city ? SKIRT.city : SKIRT.road) { if (d <= x) return y0 + (y - y0) * (d - x0) / (x - x0); x0 = x; y0 = y; } return -9; };
+/** ploughed snow beside a road: [metres outside the edge, share of the bank's height]. The last point is below ground, like every road edge */
+export const BANK = [[.35, 0], [1.05, .62], [1.8, 1], [2.7, .8], [4, -1]];
+/** t: 0..1 along the piece, sd: side (sign of the lateral offset) */
+export const bankY = (d, h) => { let x0 = 0, y0 = 0; for (const [x, k] of BANK) { const y = k < 0 ? -1.15 : k * h; if (d <= x) return y0 + (y - y0) * (d - x0) / (x - x0); x0 = x; y0 = y; } return -9; };
+export const skirt = (s, d, sd = 1, t = 0) => { if (d <= 0 || s.k) return 0; if (s.e.T.bank) return bankY(d, sd > 0 ? s.bp0 + (s.bp1 - s.bp0) * t : s.bm0 + (s.bm1 - s.bm0) * t); let x0 = 0, y0 = 0; for (const [x, y] of s.e.city ? SKIRT.city : SKIRT.road) { if (d <= x) return y0 + (y - y0) * (d - x0) / (x - x0); x0 = x; y0 = y; } return -9; };
 export const CS = 192, CELL = 8;
 /** map size, set by the map being built (these are live: every module sees the current map's values). NC: tiles of 192 m per side, a multiple of 4 */
 export let NC = 28, HALF = CS * NC / 2, N = NC * 24 + 1;
 export const setSize = n => { NC = n; HALF = CS * n / 2; N = n * 24 + 1; };
-export const SURF = { asphalt: 0, gravel: 1, dirt: 2, grass: 3, sand: 4, snow: 5, mud: 6, rock: 7, walk: 8, water: 9 };
+export const SURF = { asphalt: 0, gravel: 1, dirt: 2, grass: 3, sand: 4, snow: 5, mud: 6, rock: 7, walk: 8, water: 9, packed: 10, powder: 11, ice: 12 };
 export const RT = { // hw half width, lanes per direction, speed limit (m/s), st: shader style, grade max
   avenue: { hw: 11, lanes: 2, v: 17, st: 1, grade: .06, lamps: 1 }, street: { hw: 7, lanes: 1, v: 13, st: 2, grade: .06, lamps: 1 },
   highway: { hw: 9.5, lanes: 2, v: 28, st: 3, grade: .07, rail: 1 }, express: { hw: 9, lanes: 2, v: 27, st: 3, grade: .07, rail: 1, lamps: 1 },
   rural: { hw: 5, lanes: 1, v: 20, st: 4, grade: .09 }, mountain: { hw: 5.2, lanes: 1, v: 17, st: 5, grade: .115, rail: 1, ba: 19, ta: 30, sm: 60 },
   gravel: { hw: 4.6, lanes: 1, v: 13, st: 10, surf: 1, grade: .15, ba: 24, ta: 40, sm: 45 }, dirt: { hw: 4, lanes: 0, v: 10, st: 11, surf: 2, grade: .2, ba: 40, ta: 60, sm: 25 }, mud: { hw: 4, lanes: 0, v: 8, st: 12, surf: 6, grade: .22, ba: 40, ta: 60, sm: 20 }, trail: { hw: 4.4, lanes: 0, v: 3, st: 11, surf: 2, grade: .44, ba: 90, ta: 900, sm: 12 },
+  // winter roads. bank: height of the ploughed snow along both sides
+  plowed: { hw: 5.4, lanes: 1, v: 18, st: 4, grade: .08, bank: .62, ba: 14, ta: 30, sm: 80 }, snowroad: { hw: 5, lanes: 1, v: 13, st: 13, surf: 10, grade: .1, bank: .7, ba: 24, ta: 40, sm: 60 }, snowpass: { hw: 5.2, lanes: 1, v: 11, st: 13, surf: 10, grade: .115, rail: 1, bank: .55, ba: 24, ta: 34, sm: 60 },
+  snowtrail: { hw: 4.2, lanes: 0, v: 7, st: 14, surf: 10, grade: .27, bank: .3, ba: 60, ta: 200, sm: 22 }, iceroad: { hw: 7, lanes: 0, v: 8, st: 15, surf: 12, grade: .1, ba: 60, ta: 200, sm: 20 },
 };
 const SEG = 6;
 export class Layout {
   constructor(def) {
     setSize(def.size || 28); this.half = HALF; this.def = def; this.nodes = []; this.byName = {}; this.edges = []; this.grids = []; this.paths = []; this.flats = def.flats || [];
-    this.water = def.water ?? 0; this.dry = !!def.dry;
+    this.water = def.water ?? 0; this.dry = !!def.dry; this.winter = !!def.winter; this.ice = def.ice ?? -1e9; /* level of the frozen lake: all ground at this height is ice */
   }
   node(name, x, z, o = {}) { const n = { id: this.nodes.length, name, x, z, y: null, edges: [], ...o }; this.nodes.push(n); if (name) this.byName[name] = n; return n; }
   base(x, z) { return this.def.base(x, z); }
@@ -54,9 +61,9 @@ export class Layout {
     this.carve();
     const H = this.H = new Float32Array(N * N); this.hole = new Uint8Array(N * N); this.roadD = new Float32Array(N * N).fill(99);
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) H[k] = this.h0(i * CELL - HALF, j * CELL - HALF);
-    this.samplePaths(); this.sampleCity(); this.conform(); this.index(); this.normals();
+    this.samplePaths(); this.sampleCity(); this.conform(); this.index(); this.banks(); this.normals();
   }
-  h0(x, z) { const b = this.base(x, z); if (!this.field) return b; const w = this.water; if (b < w + 0.4) return b; return Math.max(b + this.field(x, z), Math.min(b, w + 1.6)); }
+  h0(x, z) { const b = this.base(x, z); if (!this.field) return b; const w = Math.max(this.water, this.ice); if (b < w + 0.4) return b; return Math.max(b + this.field(x, z), Math.min(b, w + 1.6)); }
   trace(p) {
       const P = p.pts, T = RT[p.type], closed = p.o.closed; const S = []; // dense centripetal catmull
       const at = i => closed ? P[(i + P.length) % P.length] : P[i] || (i < 0 ? { x: 2 * P[0].x - P[1].x, z: 2 * P[0].z - P[1].z } : { x: 2 * P[P.length - 1].x - P[P.length - 2].x, z: 2 * P[P.length - 1].z - P[P.length - 2].z });
@@ -135,13 +142,20 @@ export class Layout {
     this.blocks = []; for (const g of this.grids) for (let i = 0; i < g.xs.length - 1; i++) for (let j = 0; j < g.zs.length - 1; j++) { this.blocks.push({ g, i, j, x0: g.xs[i] + g.hwX(i), x1: g.xs[i + 1] - g.hwX(i + 1), z0: g.zs[j] + g.hwZ(j), z1: g.zs[j + 1] - g.hwZ(j + 1), y: g.y }); }
     this.blockHash = new Map(); for (const b of this.blocks) for (let x = Math.floor(b.x0 / 32); x <= Math.floor(b.x1 / 32); x++) for (let z = Math.floor(b.z0 / 32); z <= Math.floor(b.z1 / 32); z++) { const k = x * 4096 + z; (this.blockHash.get(k) || this.blockHash.set(k, []).get(k)).push(b); }
   }
+  /** how high the ploughed snow stands at each point of a road: full along open road, none where another road joins, at junctions and on bridges */
+  banks() {
+    for (const e of this.edges) { if (!e.T.bank) continue; const S = e.S, n = S.length, hw = e.T.hw, o = {}; for (const sd of [1, -1]) { const F = new Float32Array(n); for (let i = 0; i < n; i++) { const s = S[i], a = S[Math.max(0, i - 1)], b = S[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l, end = Math.min(e.a.edges.length > 1 || e.a.city ? s.s : 99, e.b.edges.length > 1 || e.b.city ? e.len - s.s : 99); let f = s.k || end < 13 || this.block(s.x + nx * sd * (hw + 3), s.z + nz * sd * (hw + 3)) ? 0 : 1; for (const q of [.6, 2.2, 4]) if (f && this.onOther(s.x + nx * sd * (hw + q), s.z + nz * sd * (hw + q), s.y, e, 1.2)) f = 0; F[i] = f; }
+        const M = F.map((_, i) => Math.min(F[Math.max(0, i - 1)], F[i], F[Math.min(n - 1, i + 1)])); for (let i = 1; i < n; i++) M[i] = Math.min(M[i], M[i - 1] + .4); for (let i = n - 2; i >= 0; i--) M[i] = Math.min(M[i], M[i + 1] + .4);
+        o[sd] = M.map((f, i) => f * e.T.bank * (.72 + .56 * clamp(.5 + 1.4 * fbm(S[i].x * .031 + sd * 3, S[i].z * .031, 3), 0, 1))); }
+      S.forEach((s, i) => { s.bp = o[1][i]; s.bm = o[-1][i]; }); for (let i = 0; i < n - 1; i++) { const g = this.segs[e.seg0 + i]; g.bp0 = S[i].bp; g.bp1 = S[i + 1].bp; g.bm0 = S[i].bm; g.bm1 = S[i + 1].bm; } }
+  }
   normals() { }
   terrain(x, z) { const fx = clamp((x + HALF) / CELL, 0, N - 1.001), fz = clamp((z + HALF) / CELL, 0, N - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * N + i, H = this.H; const a = H[k], b = H[k + 1], c = H[k + N], d = H[k + N + 1]; return u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v); }
   /** nearest road segment around point. out: seg, lat (signed), along, y */
   road(x, z, yRef, out, maxOver = 0) {
     out.seg = null; let best = 1e9, nT = 0; const TP = this._tp || (this._tp = []), TE = this._te || (this._te = []); const c = this.hash.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (!c) return out;
-    for (let i = 0; i < c.length; i++) { const s = c[i], px = x - s.ax, pz = z - s.az, t = px * s.dx + pz * s.dz; const tt = t < 0 ? 0 : t > s.L ? s.L : t; const qx = px - s.dx * tt, qz = pz - s.dz * tt, d = Math.sqrt(qx * qx + qz * qz) - s.hw; if (d > maxOver) continue; const y = s.ay + (s.by - s.ay) * tt / s.L; const dy = yRef == null ? 0 : Math.abs(y - yRef); if (yRef != null && dy > 3.2) continue; if (t > -.01 && t < s.L + .01) { TP[nT] = y + skirt(s, d); TE[nT++] = s.e; } const score = Math.max(d, -s.hw * 0.5) + dy * 2 + (s.e.T.surf ? 1.5 : 0) + Math.abs(t - tt) * 4; if (score < best) { best = score; out.seg = s; out.lat = px * -s.dz + pz * s.dx; out.d = d; out.along = tt; out.y = y; } }
-    if (out.seg) { /* where roads merge, the higher surface is the one you see and drive on */ let m = out.y + skirt(out.seg, out.d); const lim = out.y + .8; for (let i = 0; i < nT; i++) if (TP[i] > m && TP[i] <= lim && TE[i] !== out.seg.e) m = TP[i]; out.top = m; }
+    for (let i = 0; i < c.length; i++) { const s = c[i], px = x - s.ax, pz = z - s.az, t = px * s.dx + pz * s.dz; const tt = t < 0 ? 0 : t > s.L ? s.L : t; const qx = px - s.dx * tt, qz = pz - s.dz * tt, d = Math.sqrt(qx * qx + qz * qz) - s.hw; if (d > maxOver) continue; const y = s.ay + (s.by - s.ay) * tt / s.L; const dy = yRef == null ? 0 : Math.abs(y - yRef); if (yRef != null && dy > 3.2) continue; if (t > -.01 && t < s.L + .01) { TP[nT] = y + (s.e.T.bank ? skirt(s, d, px * -s.dz + pz * s.dx, tt / s.L) : skirt(s, d)); TE[nT++] = s.e; } const score = Math.max(d, -s.hw * 0.5) + dy * 2 + (s.e.T.surf ? 1.5 : 0) + Math.abs(t - tt) * 4; if (score < best) { best = score; out.seg = s; out.lat = px * -s.dz + pz * s.dx; out.d = d; out.along = tt; out.y = y; } }
+    if (out.seg) { /* where roads merge, the higher surface is the one you see and drive on */ let m = out.y + skirt(out.seg, out.d, out.lat, out.along / out.seg.L); const lim = out.y + .8; for (let i = 0; i < nT; i++) if (TP[i] > m && TP[i] <= lim && TE[i] !== out.seg.e) m = TP[i]; out.top = m; }
     return out;
   }
   /** is there another road's driving surface here, at this height? Barriers and rails must leave it open */
@@ -154,12 +168,23 @@ export class Layout {
   /** ground query for physics. o: {h, surf, road} */
   /** how soft the mud is here, 0 firm to 1 a filled puddle. The same noise and the same formula as the road and ground pictures, so a puddle that is seen is a puddle that splashes */
   mud(x, z, al = 0) { return 1 - sstep(.40, .56, (128 + 210 * fbm(x * .24, z * .24, 4, 4)) / 255 + .036 * al); }
+  /** black ice: 0 none, 1 ice. The same noise as the road picture, so ice that is seen is ice that slides */
+  black(x, z) { return sstep(.67, .705, (128 + 210 * fbm(x * .088, z * .088, 4, 4)) / 255 + .55 * ((128 + 210 * fbm(x * .0112 + 1.24, z * .0112 + 1.24, 4, 4)) / 255 - .5)); }
+  /** wind-packed snow lying on the lake ice */
+  drift(x, z) { return sstep(.56, .62, (128 + 210 * fbm(x * .044, z * .044, 4, 4)) / 255); }
+  /** depth of loose snow, 0 to 1. Steep ground sheds it */
+  deep(x, z) { return clamp(.72 + 1.1 * fbm(x * .023, z * .023, 3), .3, 1); }
+  /** the snow under a wheel. sf: the surface found by ground() */
+  snow(x, z, t, r, sf, o) {
+    if (sf === SURF.powder) { if (t < this.ice + .06 && o.h <= t + .001) { const k = this.drift(x, z); o.surf = k > .5 ? SURF.packed : SURF.ice; return; } o.sd = this.deep(x, z) * (r.seg && r.d < 4 && r.d > 0 ? sstep(.1, 1.4, r.d) : 1); return; }
+    if ((sf === SURF.packed || sf === SURF.asphalt) && r.seg && !r.seg.k) { const al = Math.abs(r.lat); if (r.seg.e.T.lanes && !r.seg.e.city && this.black(x, z) > .5) o.surf = SURF.ice; else if (sf === SURF.asphalt && al > r.seg.hw - .9) o.surf = SURF.packed; }
+  }
   ground(x, z, yRef, o) {
     const r = this._r || (this._r = {}); this.road(x, z, yRef, r, 4); const t = this.terrain(x, z); let h = t, sf = -1; o.road = null; o.bridge = 0;
-    if (r.seg) { const y = r.seg.k === 2 ? r.y : r.top; if (r.seg.k === 2 && r.d < 2.8 || r.d < .3 && y > t - .25 || y > t) { h = y; sf = r.d < 0.15 ? (r.seg.e.T.surf || 0) : 1; if (r.seg.e.city && r.d > 0) sf = 0; } o.road = r.seg; o.lat = r.lat; o.along = r.along; o.d = r.d; o.bridge = r.seg.k; }
+    if (r.seg) { const y = r.seg.k === 2 ? r.y : r.top; if (r.seg.k === 2 && r.d < 2.8 || r.d < .3 && y > t - .25 || y > t) { h = y; sf = r.d < 0.15 ? (r.seg.e.T.surf || 0) : this.winter ? SURF.powder : 1; if (r.seg.e.city && r.d > 0) sf = 0; } o.road = r.seg; o.lat = r.lat; o.along = r.along; o.d = r.d; o.bridge = r.seg.k; }
     if (this.blocks.length) { const b = this.block(x, z); if (b && yRef < b.y + 3.2 && !(o.bridge && h > b.y + 2)) { h = b.y + 0.15; sf = SURF.walk; } }
     if (sf < 0) { if (t > yRef + 3) { const q = this.road(x, z, yRef, this._r2 || (this._r2 = {}), 4.5); if (q.seg && q.seg.k === 2) h = q.y; /* between a tunnel's wall and the rock. Anywhere else a hill is a hill */ } sf = this.surfAt(x, z, t); if (h < this.water - 0.05 && h > this.water - 3) sf = SURF.water; }
-    o.h = h; o.surf = sf; /* depth of the water over the ground here */ o.wd = this.dry || o.bridge === 2 || h >= this.water ? 0 : this.water - h; o.md = sf === SURF.mud && !o.wd ? this.mud(x, z, r.seg && r.d < .3 ? Math.abs(r.lat) : 1.5) : 0; return o;
+    o.h = h; o.surf = sf; /* depth of the water over the ground here */ o.wd = this.dry || o.bridge === 2 || h >= this.water ? 0 : this.water - h; o.md = sf === SURF.mud && !o.wd ? this.mud(x, z, r.seg && r.d < .3 ? Math.abs(r.lat) : 1.5) : 0; o.sd = 0; if (this.winter) this.snow(x, z, t, r, sf, o); return o;
   }
   /** crawlable boulders and earth ramps: shared by physics (here) and drawing (props) */
   addRock(o) { this.rocks = this.rocks || new Map(); const R = o.L ? Math.hypot(o.L, o.W) / 2 + .5 : o.r; for (let i = Math.floor((o.x - R) / 6); i <= Math.floor((o.x + R) / 6); i++) for (let j = Math.floor((o.z - R) / 6); j <= Math.floor((o.z + R) / 6); j++) { const k = i * 8192 + j, b = this.rocks.get(k); b ? b.push(o) : this.rocks.set(k, [o]); } return o; }

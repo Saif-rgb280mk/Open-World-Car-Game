@@ -20,7 +20,7 @@ def relax(F, P, hold, it=90):
     P[u] = X; return P
 class Cab:
     def __init__(s, car):
-        s.car = car; s.id = car['id']; s.k = cockpits.of(s.id); c = s.c = fleet.make(car); b = s.b_ = c['b']; b.build_lookup(200, 170); C = fleet.cut(c, 0); s.dom, tr, lb = C.triangulate(); s.G = {}; [s.G.setdefault(l, []).append(f) for f, l in zip(tr, lb)]
+        s.car = car; s.id = car['id']; s.k = cockpits.of(car.get('gid', s.id)); c = s.c = fleet.make(car); b = s.b_ = c['b']; b.build_lookup(200, 170); C = fleet.cut(c, 0); s.dom, tr, lb = C.triangulate(); s.G = {}; [s.G.setdefault(l, []).append(f) for f, l in zip(tr, lb)]
         s.gw = lambda P: np.stack([P[:, 0], P[:, 2], -P[:, 1]], 1); hw = c['hw']; off = s.off = bool(c['off']); s.race = bool(c['race']) or s.id == 'buggy'; s.drv = .37 * hw / .95; s.fl = c['gc'] + (.09 if not off else .21); n1 = b.n - 1
         # the waist: a closed curve round the cabin at the foot of the glass
         th = np.linspace(0, n1, 260); P = s.gw(b.eval(th, np.full(260, 8.03))); N = s.gw(b.normal(th, np.full(260, 8.03))); s.W = P - N * .014; s.th = th; k = int(np.searchsorted(th, 3.25)); s.kf = k; s.xc = s.W[k, 0]; e = int(np.searchsorted(th, 9.1)); s.side = s.W[k:e][::-1]
@@ -505,15 +505,15 @@ def raw_soup(f):
         if q != 'glass': V.append(p); F.append(t + k); k += nv
     return np.vstack(V).astype(float), np.vstack(F).astype(int), H['meta']
 def make(car, raw, out):
-    s = Cab(car); (formula(s) if car['id'] == 'formula' else s.build()); pal = palette(s.k, car); order = list(pal); SV, SF, meta = raw_soup(os.path.join(raw, car['id'] + '.raw')); secs = []; blobs = []
+    s = Cab(car); (formula(s) if car['id'] == 'formula' else s.build()); pal = palette(s.k, car); order = list(pal); SV, SF, meta = raw_soup(os.path.join(raw, car.get('gid', car['id']) + '.raw')); secs = []; blobs = []
     cab = weld_group(s.M.S['cab'], order); own = (np.vstack([SV, cab[0]]), np.vstack([SF, cab[3] + len(SV)]))
     for name in [n for n in ('cab', 'steer', 'clr', 'sclr') if n in s.M.S]:
         P, N, Mx, F = cab if name == 'cab' else weld_group(s.M.S[name], order); a = np.ones(len(P)) if 'clr' in name else emit.ao(P, N, *(own if name == 'cab' else (P, F)), 24 if name == 'cab' else 14, .9 if name == 'cab' else .16, False); a = np.clip(a, 0, 1); a = a * .8 if name == 'steer' else a
         blobs += [P.astype('<f4').tobytes(), N.astype('<f4').tobytes(), np.stack([Mx, a], 1).astype('<f4').tobytes(), F.astype('<u4').tobytes()]; secs.append({'n': name, 'g': {'parts': [len(P), len(F)]}})
     J = lambda o: {k: J(v) for k, v in o.items()} if isinstance(o, dict) else [J(v) for v in o] if isinstance(o, (list, tuple)) else [round(float(v), 5) for v in o] if isinstance(o, np.ndarray) else round(float(o), 5) if isinstance(o, (float, np.floating)) else int(o) if isinstance(o, np.integer) else o
-    m = J(dict(eye=[s.ex, s.ey, s.ez], wheelPos=s.wp, tilt=s.tilt, scr=s.scr, dials=s.dials, mats=[pal[k] for k in order], clear=int(bool(s.k.get('clear'))), cl=s.k['cl'], k=s.k['k'], sued=s.k['sued'], face=s.k.get('dialface'), top=s.k.get('top'), thin=s.k.get('thin', 0), led=1 if s.k.get('rim') == 'led' else 0, race=int(s.race), mirror=s.mirror)); h = json.dumps({'meta': m, 'secs': secs}).encode(); h += b' ' * (-len(h) % 4); open(os.path.join(out, car['id'] + '.cab'), 'wb').write(struct.pack('<I', len(h)) + h + b''.join(blobs)); return [q['g']['parts'][1] for q in secs]
+    m = J(dict(eye=[s.ex, s.ey, s.ez], wheelPos=s.wp, tilt=s.tilt, scr=s.scr, dials=s.dials, mats=[pal[k] for k in order], clear=int(bool(s.k.get('clear'))), cl=s.k['cl'], k=s.k['k'], sued=s.k['sued'], face=s.k.get('dialface'), top=s.k.get('top'), thin=s.k.get('thin', 0), led=1 if s.k.get('rim') == 'led' else 0, race=int(s.race), mirror=s.mirror)); h = json.dumps({'meta': m, 'secs': secs}).encode(); h += b' ' * (-len(h) % 4); open(os.path.join(out, car.get('gid', car['id']) + '.cab'), 'wb').write(struct.pack('<I', len(h)) + h + b''.join(blobs)); return [q['g']['parts'][1] for q in secs]
 if __name__ == '__main__':
-    cars = {x['id']: x for x in json.load(open(sys.argv[1]))}; os.makedirs(sys.argv[3], exist_ok=True)
+    cars = fleet.load(sys.argv[1]); os.makedirs(sys.argv[3], exist_ok=True)
     for i in sys.argv[4:]:
         t = time.time()
         try: print(i, make(cars[i], sys.argv[2], sys.argv[3]), '%.1fs' % (time.time() - t), flush=True)
