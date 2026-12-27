@@ -1,8 +1,8 @@
 // Renderer + HDR post pipeline: MSAA HDR -> SSR (wet roads) -> AO -> god rays -> bloom -> tonemap/grade -> edge smoothing + sharpening at full canvas resolution.
 import * as THREE from 'three';
 import { G, clamp, RING_GLSL } from './shared.js'; import { EV0 } from '../world/grade.js';
-/** the canvas is always drawn at the device pixel ratio, capped here; `scale` only shrinks the 3D scene, never the output */
-export const MAX_DPR = 2;
+import { Display } from './display.js';
+/** the canvas is always drawn at the pixel ratio Display picks for the screen; `scale` only shrinks the 3D scene, never the output */
 export const PRESETS = {
   low: { name: 'Low', scale: 0.75, msaa: 0, shadow: 1024, shadowR: 40, carSh: 512, ssr: 0, ao: 0, rays: 0, bloom: 3, grass: 3500, view: 0.65, envRes: 0, carDetail: 1, traffic: 10, fine: 3, peds: 10, clouds: 0, sharp: .7 },
   high: { name: 'High', scale: 1, msaa: 4, shadow: 2048, shadowR: 58, carSh: 1024, ssr: 16, ao: 1, rays: 1, bloom: 5, grass: 16000, view: 1, envRes: 128, carDetail: 1, traffic: 18, fine: 7, peds: 24, clouds: 1, sharp: .45 },
@@ -110,21 +110,20 @@ export class Gfx {
   setPreset(p) { this.preset = p; this.gov = null; this.dyn = 1; this.resize(true); }
   /** follow the size the page really gives the canvas: load, resize, rotation, browser bars, split view */
   watch(cb) {
-    const on = () => { this.dirty = true; }; this.onFit = cb; new ResizeObserver(on).observe(this.canvas); addEventListener('resize', on); window.visualViewport?.addEventListener('resize', on);
-    addEventListener('orientationchange', () => { on(); for (const t of [120, 350, 800]) setTimeout(on, t); });
+    const on = () => { this.dirty = true; }; this.onFit = cb; new ResizeObserver(on).observe(this.canvas); Display.watch(on);
   }
   /** once per frame, before drawing, so a resize never shows a blank frame */
-  fit() { if (this.pr !== Math.min(window.devicePixelRatio || 1, MAX_DPR)) this.dirty = true; if (!this.dirty) return; this.dirty = false; const w = this.cssW, h = this.cssH, d = this.pr; this.resize(); if (w !== this.cssW || h !== this.cssH || d !== this.pr) this.onFit?.(); }
+  fit() { const w = this.cssW, h = this.cssH, d = this.pr, moved = Display.check(); /* sizes from before the look: a new screen may already have rebuilt everything for its own quality */ if (moved) this.dirty = true; if (!this.dirty) return; const now = performance.now(); if (!moved && now - (this.fitT || -999) < 110) return; /* while a window edge is being dragged: a few times a second, not every frame */ this.fitT = now; this.dirty = false; this.resize(); if (w !== this.cssW || h !== this.cssH || d !== this.pr) this.onFit?.(); }
   get aspect() { return this.cssW / this.cssH; }
   resize(force) {
-    const c = this.canvas, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight, p = this.preset, pr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    const c = this.canvas, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight, p = this.preset, pr = Display.ratio();
     const oW = Math.max(2, Math.round(w * pr)), oH = Math.max(2, Math.round(h * pr)), k = p.scale * this.dyn, W = Math.max(2, Math.round(oW * k)), H = Math.max(2, Math.round(oH * k));
     this.cssW = w; this.cssH = h; this.pr = pr; if (oW !== this.oW || oH !== this.oH) { this.oW = oW; this.oH = oH; this.r.setPixelRatio(1); this.r.setSize(oW, oH, false); }
     if (!force && W === this.W && H === this.H) return; this.W = W; this.H = H;
     [this.rt, this.rL, this.rSSR, this.rAO, this.rAOB, this.rRays, ...(this.mips || [])].forEach(t => { t?.depthTexture?.dispose(); t?.dispose(); });
     const type = this.lowPrecision ? THREE.UnsignedByteType : THREE.HalfFloatType;
     const mk = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(2, a | 0), Math.max(2, b | 0), { type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
-    this.rt = mk(W, H, { depthBuffer: true, samples: Math.min(p.msaa, this.r.capabilities.maxSamples) });
+    this.rt = mk(W, H, { depthBuffer: true, samples: Math.min(W * H > 6e6 ? Math.min(2, p.msaa) : p.msaa, this.r.capabilities.maxSamples) });
     this.rt.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); this.rL = mk(W, H, { type: THREE.UnsignedByteType });
     this.rSSR = p.ssr ? mk(W / 2, H / 2) : null; this.rAO = p.ao ? mk(W / 2, H / 2) : null; this.rAOB = p.ao ? mk(W / 2, H / 2) : null; this.rRays = p.rays ? mk(W / 4, H / 4) : null;
     this.mips = []; let a = W / 2, b = H / 2; for (let i = 0; i < p.bloom && b > 6; i++) { this.mips.push(mk(a, b)); a /= 2; b /= 2; }

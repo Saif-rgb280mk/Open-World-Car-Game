@@ -20,7 +20,7 @@ def relax(F, P, hold, it=90):
     P[u] = X; return P
 class Cab:
     def __init__(s, car):
-        s.car = car; s.id = car['id']; s.k = cockpits.of(car.get('gid', s.id)); c = s.c = fleet.make(car); b = s.b_ = c['b']; b.build_lookup(200, 170); C = fleet.cut(c, 0); s.dom, tr, lb = C.triangulate(); s.G = {}; [s.G.setdefault(l, []).append(f) for f, l in zip(tr, lb)]
+        s.car = car; s.id = car['id']; s.f1 = bool(car['shape'].get('formula')); s.k = cockpits.of(car.get('gid', s.id)); c = s.c = fleet.make(car); b = s.b_ = c['b']; b.build_lookup(200, 170); C = fleet.cut(c, 0); s.dom, tr, lb = C.triangulate(); s.G = {}; [s.G.setdefault(l, []).append(f) for f, l in zip(tr, lb)]
         s.gw = lambda P: np.stack([P[:, 0], P[:, 2], -P[:, 1]], 1); hw = c['hw']; off = s.off = bool(c['off']); s.race = bool(c['race']) or s.id == 'buggy'; s.drv = .37 * hw / .95; s.fl = c['gc'] + (.09 if not off else .21); n1 = b.n - 1
         # the waist: a closed curve round the cabin at the foot of the glass
         th = np.linspace(0, n1, 260); P = s.gw(b.eval(th, np.full(260, 8.03))); N = s.gw(b.normal(th, np.full(260, 8.03))); s.W = P - N * .014; s.th = th; k = int(np.searchsorted(th, 3.25)); s.kf = k; s.xc = s.W[k, 0]; e = int(np.searchsorted(th, 9.1)); s.side = s.W[k:e][::-1]
@@ -290,7 +290,7 @@ class Cab:
         if k.get('codrv'): f2 = face((-s.drv + .1, s.yb0 - .07, s.zc + .0), .25, -.1); M.pad(rrect(.15, .09, .008), .03, f2.sub(0, 0, -.031), 'cb', .003); s.scr.append(dict(k='pa', o=f2.at(0, 0, .0006), u=f2.u, v=f2.v, w=.135, h=.075))
     def console(s):
         M, k = s.M, s.k
-        if s.id == 'formula': return
+        if s.f1: return
         z1 = s.ez - .42; zf = s.zc + .08; hwc = .105 if not k.get('wide') else .15; arm = s.arm; mid = arm - .055; ytop = max(mid + .02, s.low2 + .01); Z = np.linspace(z1, zf, 34); top = lambda z: lerp(lerp(arm, mid, float(ss(s.ez + .06, s.ez + .12, z))), ytop, float(ss(s.zc - .24, s.zc - .02, z)) ** 1.2) if not s.race else s.fl + .14 + .1 * float(ss(s.zc - .3, s.zc, z)); s.ctop = top
         G = []
         for z in Z: y = top(z); w = hwc * (1 if not s.race else .8); G.append([(x * w, y + d, z) for x, d in ((1.25, -.5), (1.12, -.16), (1.04, -.045), (.98, -.012), (.88, 0), (.4, .002), (0, .002), (-.4, .002), (-.88, 0), (-.98, -.012), (-1.04, -.045), (-1.12, -.16), (-1.25, -.5))])
@@ -404,7 +404,7 @@ class Cab:
         """wheel pose: rim top frames the instruments from the driver's eye"""
         k = s.k; hc = .12; yc = s.yh - .02 - hc / 2; t = (s.zw - s.ez) / (s.zc - s.ez); y = s.ey + (yc - s.ey) * t; s.tilt = .36 if not s.off else .44; s.wp = np.array([s.drv, y - .092 - (.01 if s.off else 0), s.zw]) 
         if s.race: s.wp = np.array([s.drv, y - .11, s.zw - .03]); s.tilt = .24
-        if k['wh'] == 'formula': s.wp = np.array([s.drv, s.ey - (.275 if s.id == 'formula' else .235), s.ez + (.50 if s.id == 'formula' else .47)]); s.tilt = .3
+        if k['wh'] == 'formula': s.wp = np.array([s.drv, s.ey - (.275 if s.f1 else .235), s.ez + (.50 if s.f1 else .47)]); s.tilt = .3
         if k['wh'] == 'yoke': s.wp[1] += .02
     def build(s):
         if s.k.get('clear'): return s.concept()
@@ -505,7 +505,7 @@ def raw_soup(f):
         if q != 'glass': V.append(p); F.append(t + k); k += nv
     return np.vstack(V).astype(float), np.vstack(F).astype(int), H['meta']
 def make(car, raw, out):
-    s = Cab(car); (formula(s) if car['id'] == 'formula' else s.build()); pal = palette(s.k, car); order = list(pal); SV, SF, meta = raw_soup(os.path.join(raw, car.get('gid', car['id']) + '.raw')); secs = []; blobs = []
+    s = Cab(car); (formula(s) if car['shape'].get('formula') else s.build()); pal = palette(s.k, car); order = list(pal); SV, SF, meta = raw_soup(os.path.join(raw, car.get('gid', car['id']) + '.raw')); secs = []; blobs = []
     cab = weld_group(s.M.S['cab'], order); own = (np.vstack([SV, cab[0]]), np.vstack([SF, cab[3] + len(SV)]))
     for name in [n for n in ('cab', 'steer', 'clr', 'sclr') if n in s.M.S]:
         P, N, Mx, F = cab if name == 'cab' else weld_group(s.M.S[name], order); a = np.ones(len(P)) if 'clr' in name else emit.ao(P, N, *(own if name == 'cab' else (P, F)), 24 if name == 'cab' else 14, .9 if name == 'cab' else .16, False); a = np.clip(a, 0, 1); a = a * .8 if name == 'steer' else a

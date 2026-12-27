@@ -19,7 +19,7 @@ export class Clouds {
       const float R=9e5; float sh(float dy,float h){return (2.*R*h+h*h)/(R*dy+sqrt(R*R*dy*dy+2.*R*h+h*h));}
       float den(vec3 p,float hh,bool fine){ if(hh<0.||hh>1.) return 0.; vec2 q=(p.xz+uO)/uK.z; float c=texture2D(uNoise,q/15000.).r*.62+texture2D(uNoise,q/6200.+.37).g*.38; c=(c-.5)*2.7+.5; float s=(c-uCov)/.42; if(s<=0.) return 0.; s=min(s,1.15);
         float d=s-hh*hh*1.05-.1*hh; d*=smoothstep(0.,.07,hh); if(d<=0.) return 0.; vec3 w=vec3(q.x,p.y/uK.z,q.y); float b=texture(uVol,w/1500.).r; d-=(.78-b)*.72*(1.-.45*clamp(uCov*-1.+.3,0.,1.)); if(fine&&d>-.05) d-=(.6-texture(uVol,w/430.).r)*.26; return clamp(d*3.2,0.,1.); }
-      void main(){ float a=(vU.x-.5)*6.2831853,y=vU.y*vU.y; vec3 d=vec3(cos(a)*sqrt(1.-y*y),y,sin(a)*sqrt(1.-y*y)); float t0=sh(y,uK.x),t1=sh(y,uK.x+uK.y),n=uN,dt=(t1-t0)/n,T=1.; vec2 S=vec2(0.);
+      void main(){ float a=(vU.x-.5)*6.2831853,y=vU.y*vU.y; vec3 d=vec3(cos(a)*sqrt(1.-y*y),y,sin(a)*sqrt(1.-y*y)); float t0=sh(y,uK.x),t1=sh(y,uK.x+uK.y),n=floor(uN*(1.+.9*smoothstep(.45,.15,vU.y))),dt=(t1-t0)/n,T=1.; vec2 S=vec2(0.);
         for(float i=0.;i<n;i++){ float t=t0+(i+.5)*dt; vec3 p=d*t; float hh=(length(p+vec3(0.,R,0.))-R-uK.x)/uK.y; p.y=hh*uK.y; float v=den(p,hh,true); if(v<=.002) continue;
           float o=0.; for(int j=0;j<4;j++){ float l=j==0?45.:j==1?130.:j==2?300.:620.; float lh=hh+uL.y*l/uK.y; o+=den(p+uL*l,lh,j<2)*(j==0?70.:j==1?110.:j==2?210.:330.); }
           float od=o*.0085*uK.w, sun=max(exp(-od),.42*exp(-od*.22))*(1.-.45*exp(-v*4.)), ab=1.-exp(-v*dt*.0125*uK.w); S+=T*ab*vec2(sun,.34+.66*hh); T*=1.-ab; if(T<.015){T=0.;break;} }
@@ -28,14 +28,14 @@ export class Clouds {
         gl_FragColor=vec4(S,0.,1.-T); }` });
     this.sc = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; this.sc.add(q); this.cam = new THREE.Camera(); this.out = { tCA: { value: null }, tCB: { value: null }, uCm: { value: 1 } }; this.size(1);
   }
-  size(q) { if (this.q === q) return; this.q = q; const w = q ? 2048 : 1024, h = w / 4; this.t.forEach(t => t.dispose()); this.t = [0, 1, 2].map(() => { const t = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false }); t.texture.wrapS = THREE.RepeatWrapping; return t; }); this.u.uN.value = q ? 44 : 30; this.nx = 8; this.ny = 16; this.w = w; this.h = h; this.full = true; this.show(); }
+  size(q) { if (this.q === q) return; this.q = q; const w = q ? 2048 : 1024, h = w / 4; this.t.forEach(t => t.dispose()); this.t = [0, 1, 2].map(() => { const t = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false }); t.texture.wrapS = THREE.RepeatWrapping; return t; }); this.u.uN.value = q ? 84 : 40; this.nx = 8; this.ny = 32; this.w = w; this.h = h; this.full = true; this.show(); }
   show() { this.out.tCA.value = this.t[0].texture; this.out.tCB.value = this.t[1].texture; }
   begin(cloud, L) { this.u.uCov.value = .80 - cloud * .98; this.u.uL.value.copy(L); if (this.u.uL.value.y < .12) { this.u.uL.value.y = .12; this.u.uL.value.normalize(); } this.u.uO.value.copy(this.off); this.i = 0; }
-  tile(t, all) { const r = this.r, a = r.autoClear, s = r.shadowMap.autoUpdate, old = r.getRenderTarget(), tw = this.w / this.nx, th = this.h / this.ny; r.autoClear = false; r.shadowMap.autoUpdate = false; t.scissorTest = !all; if (!all) t.scissor.set(this.i % this.nx * tw, (this.i / this.nx | 0) * th, tw, th); r.setRenderTarget(t); r.render(this.sc, this.cam); r.setRenderTarget(old); r.autoClear = a; r.shadowMap.autoUpdate = s; }
+  tile(t) { const r = this.r, a = r.autoClear, s = r.shadowMap.autoUpdate, old = r.getRenderTarget(), tw = this.w / this.nx, th = this.h / this.ny; r.autoClear = false; r.shadowMap.autoUpdate = false; t.scissorTest = true; t.scissor.set(this.i % this.nx * tw, (this.i / this.nx | 0) * th, tw, th); r.setRenderTarget(t); r.render(this.sc, this.cam); r.setRenderTarget(old); r.autoClear = a; r.shadowMap.autoUpdate = s; }
   /** cloud: cover 0..1, L: direction of the sun or moon, wind: 0..1.5 */
   update(dt, cloud, L, wind) {
     this.off.x -= dt * 26 * (1 + wind); this.off.y -= dt * 9;
-    if (this.full) { this.full = false; this.begin(cloud, L); this.tile(this.t[0], true); this.tile(this.t[1], true); this.mix = 0; this.begin(cloud, L); this.show(); }
+    if (this.full) { this.full = false; this.begin(cloud, L); for (; this.i < this.nx * this.ny; this.i++) this.tile(this.t[1]); this.begin(cloud, L); this.out.tCA.value = this.out.tCB.value = this.t[1].texture; }
     const N = this.nx * this.ny; if (this.i < N) { this.tile(this.t[2]); this.i++; } this.mix = Math.min(1, this.i / N); this.out.uCm.value = this.mix;
     if (this.i >= N) { this.t.push(this.t.shift()); this.mix = 0; this.out.uCm.value = 0; this.show(); this.begin(cloud, L); }
   }

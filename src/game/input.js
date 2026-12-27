@@ -1,5 +1,5 @@
 // Touch, keyboard, gamepad and tilt, merged into one control state.
-import { clamp } from '../core/shared.js';
+import { Display } from '../core/display.js'; import { clamp } from '../core/shared.js';
 // default touch layout: centre in % of the screen, size in % of the short side
 export const LAYOUT = { steer: { x: 12, y: 81, s: 29 }, gas: { x: 93.6, y: 77, s: 21 }, brake: { x: 82.3, y: 82, s: 18.5 }, hb: { x: 74, y: 87, s: 13 }, nos: { x: 83.4, y: 61, s: 13 }, up: { x: 74.5, y: 70, s: 12 }, dn: { x: 66.5, y: 87, s: 12 } };
 /** the same controls for a phone held upright, which is too narrow for the layout above */
@@ -8,7 +8,9 @@ export const TIPS = { gas: 'Gas', brake: 'Brake', hb: 'Handbrake', nos: 'Nitro',
 const I = { gas: '<path d="M8 3h8l1 18H7z"/><path d="M9 8h6M9 12h6M8.6 16h6.8"/>', brake: '<path d="M3 7h18v10H3z"/><path d="M8 7v10M12 7v10M16 7v10"/>', hb: '<circle cx="12" cy="12" r="6"/><path d="M12 8.6v4M12 15v.4M4 6a10 10 0 0 0 0 12M20 6a10 10 0 0 1 0 12"/>', nos: '<path d="M13 2 5 14h6l-1 8 9-13h-6z"/>', up: '<path d="m5 15 7-7 7 7"/>', dn: '<path d="m5 9 7 7 7-7"/>', left: '<path d="m15 4-8 8 8 8"/>', right: '<path d="m9 4 8 8-8 8"/>' };
 export const icon = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[p] || p}</svg>`;
 export class Input {
-  constructor(g, root) { this.g = g; this.root = root; this.k = {}; this.t = { gas: 0, brake: 0, hb: 0, nos: 0, l: 0, r: 0, st: 0 }; this.o = { thr: 0, brk: 0, steer: 0, hb: 0, nos: false, up: 0, dn: 0, analog: 0 }; this.act = g.action.bind(g); this.tilt = 0; this.keys(); this.build(); this.isTouch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0; }
+  constructor(g, root) { this.g = g; this.root = root; this.k = {}; this.t = { gas: 0, brake: 0, hb: 0, nos: 0, l: 0, r: 0, st: 0 }; this.o = { thr: 0, brk: 0, steer: 0, hb: 0, nos: false, up: 0, dn: 0, analog: 0 }; this.act = g.action.bind(g); this.tilt = 0; this.keys(); this.build(); }
+  /** are the buttons on the glass wanted */
+  get isTouch() { return Display.touch(this.set.tbtn); }
   get set() { return this.g.save.d.set; }
   keys() {
     const A = { KeyC: 'cam', KeyM: 'map', Escape: 'pause', KeyH: 'horn', KeyL: 'lights', KeyI: 'engine', KeyQ: 'indL', KeyE: 'indR', KeyT: 'gear', KeyR: 'reset', KeyB: 'back', KeyN: 'rgDn', KeyJ: 'rgUp', KeyV: 'cc', BracketRight: 'ccUp', BracketLeft: 'ccDn', KeyP: 'photo', KeyK: 'film', KeyO: 'look' }; const GAME = /^(Arrow|Space|Key|Shift)/;

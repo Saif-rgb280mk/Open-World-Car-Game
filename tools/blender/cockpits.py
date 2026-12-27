@@ -90,5 +90,13 @@ C = {
  'nordly':    dict(dash='panel', cl='pan', wh='round3', vt='rect', tr='wood', wood=0xa08a68, a=0x1a1e22, b=0xa87a50, c=0xa87a50, st=0xe8d0a8, k=0xe0f2ff, sc=[.13, .2, 'nav', 'stack'], sh='nub', hl=0xb0aea6, am=0xa0d0f0),
  'bjorn':     dict(dash='upright', cl='dig', wh='off', vt='rect', tr='body2', tr2=0x3a3d40, a=0x191b1d, b=0x2c3034, c=0xa88410, st=0xf0c830, k=0xffe070, sc=[.27, .155, 'nav', 'in'], sh='lever', grab=1, over=6, knobs=2, hl=0x8a9094, locks=1, wide=1),
  'rimfr':     dict(dash='upright', cl='twin', wh='round3', vt='round', tr='paint', a=0x222629, b=0x30363a, c=0x5a7a88, st=0xc0e0ec, k=0xe4f8ff, ring=0xa0a8ac, sc=[.19, .11, 'media', 'in'], sh='highman', shk='ball', grab=1, knobs=3, hl=0xaab0b2),
+ 'f1arg':     dict(dash='formula', cl='wheel', wh='formula', vt='none', tr='carbon', a=0x0f0f11, b=0x0e0e10, c=0x161616, st=0x00c8b8, k=0x80fff0, sued=1, sh='none'),
+ 'f1ven':     dict(dash='formula', cl='wheel', wh='formula', vt='none', tr='carbon', a=0x120f0f, b=0x100e0e, c=0x1a1414, st=0xf02020, k=0xffd0c8, sued=1, sh='none'),
+ 'f1hal':     dict(dash='formula', cl='wheel', wh='formula', vt='none', tr='carbon', a=0x0f1012, b=0x0e0f12, c=0x14161c, st=0xff8010, k=0xffb870, sued=1, sh='none'),
+ 'f1aue':     dict(dash='formula', cl='wheel', wh='formula', vt='none', tr='carbon', a=0x0e1016, b=0x0e0f14, c=0x12141c, st=0xf0c000, k=0xffe060, sued=1, sh='none'),
+ 'gtste':     dict(dash='race', cl='wheel', wh='race', vt='none', tr='carbon', a=0x121314, b=0x101112, c=0x181818, st=0xd8f000, k=0xe8ff60, sued=1, sw=12, sh='none', bare=0x2a2c2e, mark=0xd8f000),
+ 'gtsta':     dict(dash='race', cl='race', wh='race', vt='hose', tr='carbon', a=0x141414, b=0x121212, c=0x1a1616, st=0xe02020, k=0xff9080, sued=1, sw=10, sh='none', bare=0xe4e4e0, mark=0xe02020),
+ 'gtven':     dict(dash='race', cl='wheel', wh='race', vt='hose', tr='carbon', a=0x131112, b=0x110f10, c=0x1c1214, st=0xf0f0ea, k=0xffd8d0, sued=1, sw=9, sh='none', bare=0x6c0810, mark=0xf0f0ea),
+ 'gtbra':     dict(dash='race', cl='race', wh='race', vt='none', tr='carbon', a=0x121316, b=0x101114, c=0x16181e, st=0x3070e0, k=0x90c0ff, sued=1, sw=12, sh='none', bare=0xdadcdc, mark=0xd02030),
 }
 def of(i): return {**D, **C[i]}

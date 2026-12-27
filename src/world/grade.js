@@ -8,17 +8,17 @@ import { lerp } from '../core/shared.js';
    key    middle brightness the eye adapts towards      thr  brightness of the light itself (linear HDR) where glow starts      bloom  glow strength */
 export const EV0 = 1.6;
 const base = { con: 1.1, ev: 1, sat: 1.02, lift: .02, vib: .24, wb: [1, 1, 1], sh: [0, .001, .004], hi: [1.01, 1, .985], key: .2, thr: 1.3, bloom: .2 };
-const nite = { con: 1.08, ev: 1.1, sat: 1, lift: .035, vib: .14, wb: [1, .985, .97], sh: [-.004, .002, .014], hi: [1.03, 1, .95], key: .085, thr: 1.0, bloom: .25 };
+const nite = { con: 1.08, ev: 1.35, sat: 1, lift: .04, vib: .14, wb: [1, .985, .97], sh: [-.004, .002, .014], hi: [1.03, 1, .95], key: .12, thr: 1.0, bloom: .25 };
 const mk = (d, n = {}) => ({ d: { ...base, ...d }, n: { ...nite, ...n } });
 export const GRADES = {
   // wet city: neutral day, slate-blue night with amber lamps; the violet of the night haze is pulled out
-  shinkawa: mk({ sh: [-.002, .001, .006], sat: 1 }, { wb: [1.03, 1.01, .93], sh: [-.007, .003, .015], hi: [1.04, 1, .93], vib: .2 }),
+  shinkawa: mk({ sh: [-.002, .001, .006], sat: 1 }, { ev: 1.1, key: .085, wb: [1.03, 1.01, .93], sh: [-.007, .003, .015], hi: [1.04, 1, .93], vib: .2 }),
   // clean mountain air
-  valmera: mk({ wb: [1.005, 1, 1], con: 1.12 }),
+  valmera: mk({ wb: [1.005, .99, 1.01], con: 1.12, ev: .90, sat: .94, vib: .18 }),
   // hot, dusty light with earth-brown shadows
   redmesa: mk({ wb: [1.025, 1, .965], sh: [.004, .001, -.001], hi: [1.015, 1, .97], sat: .96, vib: .3, ev: .95 }, { sh: [-.002, .001, .011] }),
   // sea light: bright, slightly warm, blue water held back
-  solara: mk({ wb: [1.015, 1, .985], sat: 1, vib: .32 }),
+  solara: mk({ wb: [1.015, 1, .985], ev: .95, sat: .98, vib: .28 }),
   // damp forest: earthy greens and browns
   blackpine: mk({ wb: [1.02, 1, .97], sh: [.002, .002, 0], sat: .96, vib: .28, ev: 1.05 }),
   ironspine: mk({ wb: [1.018, 1, .975], sh: [.003, .001, 0], sat: .97, vib: .28 }),
