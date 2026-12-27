@@ -6,6 +6,10 @@ const C = (r, g, b) => new THREE.Color(r, g, b);
 const K = [
   [-1, C(.0025, .004, .011), C(.009, .012, .022), C(.35, .45, .75), .16, .5, 1.6], [-.16, C(.004, .007, .02), C(.02, .022, .042), C(.35, .45, .75), .15, .55, 1.5], [-.045, C(.022, .038, .1), C(.24, .14, .13), C(.9, .5, .4), .12, .75, 1.25],
   [.04, C(.075, .13, .29), C(.92, .42, .17), C(1, .42, .15), 2.1, .9, 1.02], [.16, C(.115, .22, .47), C(.86, .58, .36), C(1, .66, .36), 3.4, 1, .92], [.38, C(.1, .245, .57), C(.52, .64, .78), C(1, .88, .7), 4.2, 1, .84], [1, C(.075, .21, .55), C(.44, .6, .8), C(1, .95, .86), 4.6, 1, .8]];
+const WX = { clear: { cloud: .22, rain: 0, fog: 0, snow: 0, dust: 0 }, cloudy: { cloud: .85, rain: 0, fog: .15, snow: 0, dust: 0 }, rain: { cloud: 1, rain: 1, fog: .4, snow: 0, dust: 0 }, fog: { cloud: .7, rain: 0, fog: 1, snow: 0, dust: 0 }, snow: { cloud: .95, rain: 0, fog: .45, snow: 1, dust: 0 }, dust: { cloud: .4, rain: 0, fog: .3, snow: 0, dust: 1 }, flurry: { cloud: .40, rain: 0, fog: .05, snow: .34, dust: 0 } };
+const wd = (a, b) => Math.abs(a.cloud - b.cloud) + Math.abs(a.fog - b.fog) + Math.abs(a.snow - b.snow) + Math.abs(a.dust - b.dust);
+/** times of day the sky light is worked out for: close together while the sun rises and sets, one for the whole night */
+const HOURS = [0, 5.15, 5.45, 5.7, 5.95, 6.2, 6.5, 6.9, 7.6, 8.8, 10.4, 12.5, 14.6, 16.2, 16.8, 17.2, 17.5, 17.8, 18.05, 18.3, 18.55, 18.85];
 export class Sky {
   constructor(scene, gfx, def) {
     this.scene = scene; this.gfx = gfx; this.def = def; this.hour = def.startHour; this.w = { cloud: .3, rain: 0, fog: 0, snow: 0, dust: 0 }; this.tw = { ...this.w }; this.weather = 'clear'; this.speed = 1 / 75; this.flash = 0;
@@ -25,15 +29,24 @@ export class Sky {
         c+=uSunC*smoothstep(.99962,.99984,sd)*26.*uSunVis*clr;
         if(d.y<0.)c=mix(uHor,uGround,smoothstep(0.,-.18,d.y)); c=mix(c,mix(uHor,vec3(dot(uHor,vec3(.33))),.35),uFg*mix(1.,.55,h)); c+=uFl*vec3(.35,.4,.55)*.4; if(uEnvK>.5)c=mix(c,vec3(dot(c,vec3(.25,.6,.15)))*vec3(1.05,1.,.93),.62); gl_FragColor=vec4(max(c,vec3(0.)),1.);}` });
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), mk()); this.mesh.frustumCulled = false; this.mesh.renderOrder = 10; scene.add(this.mesh);
-    this.envScene = new THREE.Scene(); const em = new THREE.Mesh(this.mesh.geometry, mk(1)); em.frustumCulled = false; this.envScene.add(em); this.envRT = new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType, generateMipmaps: false }); this.envCam = new THREE.CubeCamera(.1, 200, this.envRT); this.pmrem = new THREE.PMREMGenerator(gfx.r); this.envT = 99; this.apply(0, true);
+    this.envScene = new THREE.Scene(); const em = new THREE.Mesh(this.mesh.geometry, mk(1)); em.frustumCulled = false; this.envScene.add(em); this.envRT = new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType, generateMipmaps: false }); this.envCam = new THREE.CubeCamera(.1, 200, this.envRT); this.pmrem = new THREE.PMREMGenerator(gfx.r); this.envT = 99; this.sets = []; this.apply(0, true);
   }
+  /** Light and reflections from the sky, worked out once while the map loads: every hour that looks different, for up to three kinds of weather. While driving the game only picks the right one,
+   *  and its strength follows the sky without a step. Nothing is rebuilt on the road */
+  bake() {
+    const c = this.def.climate, T = []; for (const k of Object.keys(c).sort((a, b) => c[b] - c[a])) if (T.length < 3 && T.every(t => wd(WX[t], WX[k]) > .45)) T.push(k); const hour = this.hour, w = this.w, fl = this.u.uFl.value; this.u.uFl.value = 0;
+    for (const t of T) { this.w = { ...WX[t] }; this.hour = hour; this.clouds.full = true; this.apply(0); this.still = 1; for (const h of HOURS) { this.hour = h; this.apply(0); this.envCam.update(this.gfx.r, this.envScene); this.sets.push({ h, w: WX[t], l: this.lum, rt: this.pmrem.fromCubemap(this.envRT.texture) }); } this.still = 0; }
+    this.hour = hour; this.w = w; this.u.uFl.value = fl; this.clouds.full = true; this.pmrem.dispose(); this.envRT.dispose(); this.apply(0, true);
+  }
+  /** the stored sky light that is closest to this moment */
+  pick() { let b = null, m = 1e9; for (const s of this.sets) { const d = Math.abs(s.h - this.hour), e = wd(s.w, this.w) * 100 + Math.min(d, 24 - d); if (e < m) { m = e; b = s; } } if (b && b !== this.set) { this.set = b; this.scene.environment = b.rt.texture; } }
   setShadow(p) { const s = this.sun.shadow, R = p.shadowR; s.mapSize.set(p.shadow, p.shadow); s.map?.dispose(); s.map = null; Object.assign(s.camera, { left: -R, right: R, top: R, bottom: -R, near: 10, far: 700 }); s.camera.updateProjectionMatrix(); s.bias = -.00013; s.normalBias = .05; s.radius = 2.2; this.R = R; this.u.uQ.value = p.clouds; this.clouds.size(p.clouds); }
-  setWeather(w, now) { this.weather = w; this.tw = { clear: { cloud: .22, rain: 0, fog: 0, snow: 0, dust: 0 }, cloudy: { cloud: .85, rain: 0, fog: .15, snow: 0, dust: 0 }, rain: { cloud: 1, rain: 1, fog: .4, snow: 0, dust: 0 }, fog: { cloud: .7, rain: 0, fog: 1, snow: 0, dust: 0 }, snow: { cloud: .95, rain: 0, fog: .45, snow: 1, dust: 0 }, dust: { cloud: .4, rain: 0, fog: .3, snow: 0, dust: 1 }, flurry: { cloud: .40, rain: 0, fog: .05, snow: .34, dust: 0 } }[w]; if (now) { this.w = { ...this.tw }; this.clouds.full = true; G.uWet.value = this.w.rain; G.uSnow.value = this.def.winter ? .62 + .38 * this.w.snow : this.w.snow; this.envT = 99; } }
+  setWeather(w, now) { this.weather = w; this.tw = WX[w]; if (now) { this.w = { ...this.tw }; this.clouds.full = true; G.uWet.value = this.w.rain; G.uSnow.value = this.def.winter ? .62 + .38 * this.w.snow : this.w.snow; this.envT = 99; } }
   update(dt, focus, tunnel) {
     this.hour = (this.hour + dt * this.speed * (this.frozen ? 0 : 1)) % 24; for (const k in this.w) this.w[k] = damp(this.w[k], this.tw[k], .12, dt);
     G.uRain.value = this.w.rain; G.uWet.value = damp(G.uWet.value, this.w.rain > .15 ? 1 : 0, this.w.rain > .15 ? .09 : .022, dt); G.uSnow.value = damp(G.uSnow.value, this.def.winter ? .62 + .38 * this.w.snow : this.w.snow > .2 ? 1 : 0, .03, dt); G.uWind.value = .35 + this.w.rain * .5 + this.w.dust * .7 + this.w.snow * .2;
     if (this.w.rain > .8 && Math.random() < dt * .045) { this.flash = 1; this.onThunder?.(); } this.flash *= Math.exp(-dt * 5); this.u.uFl.value = this.flash * (Math.random() * .5 + .5);
-    this.envT += dt; this.apply(dt, this.envT > 7); if (this.envT > 7) this.envT = 0;
+    this.envT += dt; this.apply(dt, this.envT > .5); if (this.envT > .5) this.envT = 0;
     // shadow frustum follows focus, texel-snapped
     const s = this.sun, d = this.shadowDir, tx = 2 * this.R / s.shadow.mapSize.x; const f = this._f || (this._f = new THREE.Vector3()); f.copy(focus); if (this.ahead) f.addScaledVector(this.ahead, this.R * .4); /* most of the map lies in front of the camera */ const q = this._q || (this._q = new THREE.Matrix4()), qi = this._qi || (this._qi = new THREE.Matrix4()); q.lookAt(d, this._o || (this._o = new THREE.Vector3()), s.up); qi.copy(q).invert(); f.applyMatrix4(qi); const st = tx * Math.max(1, Math.round(this.R * .06 / tx)); /* whole steps of about 4 m, so between steps the map can be kept */ f.x = Math.round(f.x / st) * st; f.y = Math.round(f.y / st) * st; if (Math.abs(f.x - this.sx) + Math.abs(f.y - this.sy) > .01 || !(Math.abs(f.z - this.sz) < 40)) { this.sx = f.x; this.sy = f.y; this.sz = f.z; this.moved = 1; } f.z = this.sz; f.applyMatrix4(q); s.target.position.copy(f); s.position.copy(d).multiplyScalar(350).add(f); s.target.updateMatrixWorld();
   }
@@ -49,7 +62,7 @@ export class Sky {
     G.uFogCol.value.copy(u.uHor.value).lerp(u.uZen.value, .28).multiplyScalar(.93); G.uFogSun.value.copy(u.uSunC.value).multiplyScalar(.62 * sstep(-.09, .06, e)).lerp(G.uFogCol.value, .35 + grey * .6);
     const mo = u.uMoon.value; this.shadowDir = this.shadowDir || new THREE.Vector3(); if (e > .015) this.shadowDir.copy(dir); else this.shadowDir.copy(mo); if (this.shadowDir.y < .09) { this.shadowDir.y = .09; this.shadowDir.normalize(); }
     this.sun.color.copy(u.uSunC.value); this.sun.intensity = I * 1.32 * (e > .015 ? sstep(.0, .05, e) : sstep(.0, -.06, e) * .9) + this.flash * 1.5; this.exposure = 1.12 * ex * lerp(1, 1.18, grey * day) * (this.def.winter ? lerp(.80, 1.25, night) : 1); this.rays = sstep(0, .06, e) * sstep(.75, .2, e) * (1 - grey) * 1.1;
-    this.clouds.update(dt, w.cloud, this.shadowDir, G.uWind.value); if (env) { this.envCam.update(this.gfx.r, this.envScene); const rt = this.pmrem.fromCubemap(this.envRT.texture, this._pm); this._pm = rt; this.scene.environment = rt.texture; } this.scene.environmentIntensity = amb * lerp(1.12, 1.7, night) * (this.def.winter ? lerp(.86, 2.1, night) : 1);
+    this.lum = u.uZen.value.g * .45 + u.uHor.value.g * .55 + .002; if (!this.still) this.clouds.update(dt, w.cloud, this.shadowDir, G.uWind.value); if (env) this.pick(); this.scene.environmentIntensity = (this.set ? clamp(this.lum / this.set.l, .4, 2.5) : 1) * amb * lerp(1.12, 1.7, night) * (this.def.winter ? lerp(.86, 2.1, night) : 1);
   }
 }
 /** depth of the water at every ground cell, so shallows, shores and fords look as deep as they are */

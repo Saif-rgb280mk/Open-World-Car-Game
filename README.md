@@ -72,7 +72,7 @@ Shows frame rate, pixel ratio, canvas and 3D size, slip, load and suspension tra
 
 ## Known limits
 
-- Frame rate has not been measured on a real phone. Settings, Graphics, Quality has Automatic, Low, High and Ultra.
+- Frame rate has not been measured on a real phone. Settings, Graphics, Quality has Automatic, Low, High and Ultra. On a Mac there is also Mac Performance (60 FPS), which Automatic picks there: the 3D picture at 85% of the screen's pixels (at most as many as 2560x1440), 2x edge samples, one 2048 shadow map, traced wet reflections at half size. Render Scale (75%, 85%, 100%) sets the share of pixels by hand.
 - Tilt steering needs a host that allows the motion sensor.
 - It is not installable as an app yet.
 

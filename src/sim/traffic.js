@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clamp, lerp, damp, G } from '../core/shared.js';
 import { CAR, CARS } from '../cars/specs.js';
 import { CarModel } from '../cars/model.js';
-import { Body } from './vehicle.js';
+import { Body } from './vehicle.js'; import { Fleet } from './fleet.js';
 const M4 = new THREE.Matrix4(), LT = {}; const COL = [0xe9e7e0, 0xf4f3ee, 0x17191b, 0x3b3f44, 0x8c9196, 0xb4b8bb, 0x7c1417, 0x1b3558, 0x2c5a7c, 0x2f4336, 0x9a8a6c, 0xb5562a, 0xd3b033]; const KIND = { jp: ['t_kei', 't_kei', 't_sedan', 't_hatch', 't_van', 't_sedan'], alp: ['t_hatch', 't_suv', 't_sedan', 't_van'], us: ['t_suv', 't_suv', 't_sedan', 't_van', 'mustanger'], coast: ['t_hatch', 't_sedan', 'cinque', 't_van', 't_suv'], camp: ['t_suv', 'jeeper', 't_van', 'mustanger', 't_suv'] };
 export const green = (n, dx) => { const t = (G.uTime.value + (Math.abs(dx) > .5 ? 14 : 0)) % 28; return t < 11.5 ? 2 : t < 14 ? 1 : 0; };
 const at = (e, s, o) => { const S = e.S; s = clamp(s, 0, e.len); let i = 0, j = S.length - 1; while (j - i > 1) { const m = (i + j) >> 1; S[m].s <= s ? i = m : j = m; } const a = S[i], b = S[j], t = clamp((s - a.s) / ((b.s - a.s) || 1), 0, 1); o.x = lerp(a.x, b.x, t); o.y = lerp(a.y, b.y, t); o.z = lerp(a.z, b.z, t); const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; o.dx = dx / l; o.dz = dz / l; o.gy = (b.y - a.y) / l; return o; };
@@ -14,7 +14,9 @@ class TCar extends Body { constructor(id, col) { const c = CAR[id]; super(c.kg, 
 export class Traffic {
   constructor(world, scene) { this.w = world; this.L = world.L; this.scene = scene; this.cars = []; this.max = 0; this.den = 1; this.tick = 0; this.pool = KIND[world.def.arch] || KIND[world.def.id === 'shinkawa' ? 'jp' : 'camp']; this.edges = this.L.edges.filter(e => e.T.lanes > 0 && e.len > 30); this.on = true; this.parked(); }
   /** the soft contact shadows under all traffic and parked cars in one draw command; small parts stay out of the reflection pictures (layer 1) */
-  enrol(m) { m.blob.removeFromParent(); m.glass.layers.set(1); for (const w of m.wheels) w.me.layers.set(1); if (!this.blobs) { const b = this.blobs = new THREE.InstancedMesh(m.blob.geometry, m.blob.material, 80); b.frustumCulled = false; b.renderOrder = 1; b.layers.set(1); b.count = 0; b.matrixAutoUpdate = false; this.scene.add(b); } }
+  enrol(m) { m.blob.removeFromParent(); /* drawn by the fleet, in batches */ m.paintMesh.visible = m.partsMesh.visible = m.glass.visible = false; for (const w of m.wheels) w.me.visible = false; this.fleet ||= new Fleet(this.scene); if (!this.blobs) { const b = this.blobs = new THREE.InstancedMesh(m.blob.geometry, m.blob.material, 80); b.frustumCulled = false; b.renderOrder = 1; b.layers.set(1); b.count = 0; b.matrixAutoUpdate = false; this.scene.add(b); } }
+  /** hand every visible car to the batches. Once a frame, after the world matrices are up to date */
+  gather(cam, R, all) { const f = this.fleet; if (!f) return; const L = this._g || (this._g = []); L.length = 0; for (const c of this.cars) if (c.live) L.push(c.model); for (const p of this.pcs) if (p.used) L.push(p); f.draw(L, cam, R, all); }
   /** how far the nearest moving car is: decides how often the shadow map has to be redrawn */
   shades() { const b = this.blobs; if (!b) return 999; let n = 0, d = 999; for (const c of this.cars) if (c.live) { this.shade(c.model, n++); if ((c.v > .2 || c.loose > 0) && c.d < d) d = c.d; } for (const p of this.pcs) if (p.used && n < 80) this.shade(p, n++); b.count = n; b.visible = n > 0; b.instanceMatrix.needsUpdate = true; return d; }
   shade(m, i) { if (i >= 80) return; const q = m.blob; q.updateMatrix(); m.root.updateMatrix(); M4.multiplyMatrices(m.root.matrix, q.matrix).toArray(this.blobs.instanceMatrix.array, i * 16); }
@@ -49,5 +51,5 @@ export class Traffic {
   updParked(px, pz) { const N = 26; const near = this.pk.filter(p => { p.d = Math.hypot(p.x - px, p.z - pz); return p.d < 170 && !p.gone; }).sort((a, b) => a.d - b.d).slice(0, N); const set = new Set(near); for (const p of this.pk) if (p.m && !set.has(p)) { p.m.used = false; p.m.root.visible = false; p.m = null; } for (const p of near) if (!p.m) { let m = this.pcs.find(q => !q.used); if (!m) { if (this.pcs.length >= N) break; m = new CarModel(CAR[this.pool[this.pcs.length % this.pool.length]], { color: COL[(this.pcs.length * 5 + 3) % COL.length] }, 2); m.lights({}, 0, 0); this.enrol(m); this.pcs.push(m); this.scene.add(m.root); } m.used = true; m.root.visible = true; m.root.position.set(p.x, p.y, p.z); m.root.rotation.y = p.a; p.m = m; } }
   clearNear(x, z, r) { for (const c of this.cars) if (c.live && Math.hypot(c.x - x, c.z - z) < r) { c.live = false; c.model.root.visible = false; } }
   reset() { for (const c of this.cars) { c.live = false; c.model.root.visible = false; } this.fresh = true; }
-  dispose() { this.blobs?.removeFromParent(); this.blobs?.dispose(); for (const c of this.cars) c.model.dispose(); for (const m of this.pcs) m.dispose(); }
+  dispose() { this.fleet?.dispose(); this.blobs?.removeFromParent(); this.blobs?.dispose(); for (const c of this.cars) c.model.dispose(); for (const m of this.pcs) m.dispose(); }
 }

@@ -22,7 +22,7 @@ export class World {
     await S(.85, 'Dressing the roadside'); this.props.scatter(); this.props.crawl(); if (def.wrap) repeat(this.props.fields); this.props.finish(); scene.add(this.props.group);
     if (!def.dry) { this.water = buildWater(def, L); scene.add(this.water); }
     await S(.95, 'Checking the weather'); this.spots = def.spots.map(([n, k]) => { const o = L.byName[k]; return { name: n, x: o.x, z: o.z, y: o.y, node: o }; }); this.garages = def.garages.map(k => L.byName[k]); this.shops = def.shops.map(k => L.byName[k]);
-    LOOP.build = 0; this.pickWeather(true, true); return this;
+    LOOP.build = 0; this.pickWeather(true, true); this.sky.bake(); return this;
   }
   backdrop() { // coarse continuation of the landscape beyond the playable area
     const st = this.def.wrap ? 256 : HALF / 16, R = HALF * 2.5, n = Math.round(2 * R / st) + 1, P = [], NO = [], SP = [], I = [], L = this.L, d = this.def; const hs = new Float32Array(n * n), H = (x, z) => d.base(x, z) - 1.5; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) hs[j * n + i] = H(i * st - R, j * st - R);
@@ -40,5 +40,5 @@ export class World {
   shift(d) { this.terrain.shift(d); this.props.shift(d); G.uCs.value.y = (G.uCs.value.y - d * G.uCs.value.z) % 1000; this.sky.moved = 1; }
   /** start lights of a race track */
   lights(n) { lights(this.circuit, n); }
-  dispose() { this.water?.userData.free?.(); this.scene.traverse(o => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); this.sky.envRT.dispose(); this.sky.clouds.dispose(); this.sky._pm?.dispose(); this.sky.pmrem.dispose(); this.sky.sun.shadow.map?.dispose(); for (const t in this.props.trees) this.props.trees[t].far?.mesh.material.map.dispose(); }
+  dispose() { this.water?.userData.free?.(); this.scene.traverse(o => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); this.sky.clouds.dispose(); for (const s of this.sky.sets) s.rt.dispose(); this.sky.sun.shadow.map?.dispose(); for (const t in this.props.trees) this.props.trees[t].far?.mesh.material.map.dispose(); }
 }

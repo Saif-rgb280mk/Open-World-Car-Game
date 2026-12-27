@@ -152,7 +152,7 @@ export function buildCity(L, def, mat, col, props) {
     props.street(b, style, y);
     const me = new THREE.Mesh(g.build(), mat); me.castShadow = me.receiveShadow = true; me.matrixAutoUpdate = false; group.add(me); if (!g.D.empty) { const de = new THREE.Mesh(g.D.build(), mat); de.receiveShadow = true; de.matrixAutoUpdate = false; fine.add(de); }
   });
-  joinMeshes(fine, 130, 9000); joinMeshes(group, 220, 9000); group.userData.fine = [...fine.children]; group.add(fine); return group;
+  joinMeshes(fine, 210, 22000); joinMeshes(group, 384, 26000); group.userData.fine = [...fine.children]; group.add(fine); return group;
 }
 /** window fins, cornices, balcony backs, roof machines and flowers are left out where they would be smaller than a pixel or two */
 export function cityDetail(group, x, z, view) { for (const m of group.userData.fine) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - x, s.center.z - z) - s.radius < 230 * view; } }

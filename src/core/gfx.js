@@ -6,12 +6,17 @@ import { Display } from './display.js';
 export const PRESETS = {
   low: { name: 'Low', scale: 0.75, msaa: 0, shadow: 1024, shadowR: 40, carSh: 512, ssr: 0, ao: 0, rays: 0, bloom: 3, grass: 3500, view: 0.65, envRes: 0, carDetail: 1, traffic: 10, fine: 3, peds: 10, clouds: 0, sharp: .7 },
   high: { name: 'High', scale: 1, msaa: 4, shadow: 2048, shadowR: 58, carSh: 1024, ssr: 16, ao: 1, rays: 1, bloom: 5, grass: 16000, view: 1, envRes: 128, carDetail: 1, traffic: 18, fine: 7, peds: 24, clouds: 1, sharp: .45 },
-  ultra: { name: 'Ultra', scale: 1, msaa: 4, shadow: 4096, shadowR: 90, carSh: 2048, ssr: 28, ao: 1, rays: 1, bloom: 6, grass: 30000, view: 1.35, envRes: 160, carDetail: 1, traffic: 26, fine: 12, peds: 40, clouds: 1, sharp: .4 },
+  /* made for the graphics chip of a MacBook Air: the picture is worked out at 85%, at most as many pixels as a 2560x1440 screen has, then brought up to the screen with edge smoothing and
+     sharpening. live: the small reflection picture on the player's paint gets one of its six sides every so many frames, big things only */
+  mac: { name: 'Mac Performance (60 FPS)', scale: .85, maxPx: 3.7e6, msaa: 2, shadow: 2048, shadowR: 52, carSh: 1024, ssr: 12, ao: 1, rays: 1, bloom: 5, grass: 13000, view: 1, envRes: 128, live: 4, carDetail: 1, traffic: 18, fine: 5, peds: 22, clouds: 1, sharp: .6 },
+  ultra: { name: 'Ultra', scale: 1, msaa: 4, shadow: 2048, shadowR: 66, carSh: 2048, ssr: 28, ao: 1, rays: 1, bloom: 6, grass: 30000, view: 1.35, envRes: 160, carDetail: 1, traffic: 26, fine: 12, peds: 40, clouds: 1, sharp: .4 },
 };
 /** what Automatic adds to High when the phone has measured headroom */
-export const PLUS = { name: 'High+', shadow: 2560, shadowR: 68, carSh: 1024, ssr: 26, bloom: 6, grass: 26000, view: 1.2, peds: 32, traffic: 22 };
+export const PLUS = { name: 'High+', shadow: 2048, shadowR: 62, carSh: 1024, ssr: 26, bloom: 6, grass: 26000, view: 1.2, peds: 32, traffic: 22 };
 /** High and Ultra give these back first, in this order, when the graphics chip cannot hold the frame rate: far shadows, far grass and view distance are hard to spot while driving, a soft picture is not */
-export const TRIM = { high: [{ msaa: 2, shadow: 2048, shadowR: 58, carSh: 1024, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24 }, { msaa: 2, shadow: 1536, shadowR: 48, carSh: 768, ssr: 12, bloom: 5, grass: 11000, view: .88, traffic: 14, peds: 18, fine: 5 }], ultra: [{ shadow: 3072, shadowR: 78, carSh: 1024, ssr: 22, grass: 23000, view: 1.18, traffic: 22, peds: 32 }, { shadow: 2048, shadowR: 58, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24, fine: 8 }] };
+export const TRIM = { high: [{ msaa: 2, shadow: 2048, shadowR: 58, carSh: 1024, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24 }, { msaa: 2, shadow: 1536, shadowR: 48, carSh: 768, ssr: 12, bloom: 5, grass: 11000, view: .88, traffic: 14, peds: 18, fine: 5 }], ultra: [{ shadow: 2048, shadowR: 62, carSh: 1024, ssr: 22, grass: 23000, view: 1.18, traffic: 22, peds: 32 }, { shadow: 2048, shadowR: 58, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24, fine: 8 }] };
+/** Mac Performance, if the chip is still late: a little fewer pixels, then a little less far away. Never tried again and again, because every change costs a hiccup */
+export const TRIMM = [{ eased: .92 }, { eased: .84, ssr: 8, shadowR: 44, grass: 8000, peds: 14 }];
 /** the 4K monitor: Automatic starts here instead of plain Ultra. World shadows are drawn tight around the car, and nothing here ever touches resolution */
 export const FOURK = { name: '4K Sharp', msaa: 4, shadow: 2048, shadowR: 56, carSh: 2048, ssr: 20, clouds: 2, bloom: 6, grass: 20000, view: 1.15, traffic: 20, peds: 28, fine: 9 };
 /** what a 4K monitor gives back, in this order, if the graphics chip is late: hidden work only. The last step also halves the edge samples; the picture stays at every pixel of the screen */
@@ -122,17 +127,17 @@ export class Gfx {
   get aspect() { return this.cssW / this.cssH; }
   resize(force) {
     const c = this.canvas, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight, p = this.preset, pr = Display.ratio(), k4 = Display.profile === 'k4';
-    let oW = Math.max(2, Math.round(w * pr)), oH = Math.max(2, Math.round(h * pr)); if (this.dev && pr === Display.dpr && Math.abs(this.dev[0] - oW) < 3 && Math.abs(this.dev[1] - oH) < 3) [oW, oH] = this.dev; /* the browser's own count of screen pixels, for odd zoom levels */ const k = k4 ? 1 : p.scale * this.dyn, /* a 4K monitor always gets the scene at every pixel */ W = Math.max(2, Math.round(oW * k)), H = Math.max(2, Math.round(oH * k));
+    let oW = Math.max(2, Math.round(w * pr)), oH = Math.max(2, Math.round(h * pr)); if (this.dev && pr === Display.dpr && Math.abs(this.dev[0] - oW) < 3 && Math.abs(this.dev[1] - oH) < 3) [oW, oH] = this.dev; /* the browser's own count of screen pixels, for odd zoom levels */ const top = p.maxPx && !Display.menu ? Math.min(p.scale, Math.sqrt(p.maxPx / (oW * oH))) * (p.eased || 1) : k4 ? 1 : p.maxPx ? 1 : p.scale * this.dyn, /* a 4K monitor gets the scene at every pixel, unless Mac Performance or a render scale is chosen */ k = this.rs && !Display.menu ? this.rs : top, W = Math.max(2, Math.round(oW * k)), H = Math.max(2, Math.round(oH * k));
     this.cssW = w; this.cssH = h; this.pr = pr; if (oW !== this.oW || oH !== this.oH) { this.oW = oW; this.oH = oH; this.r.setPixelRatio(1); this.r.setSize(oW, oH, false); }
     if (!force && W === this.W && H === this.H) return; this.W = W; this.H = H;
     [this.rt, this.rL, this.rSSR, this.rAO, this.rAOB, this.rRays, ...(this.mips || [])].forEach(t => { t?.depthTexture?.dispose(); t?.dispose(); });
     const type = this.lowPrecision ? THREE.UnsignedByteType : THREE.HalfFloatType;
     const mk = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(2, a | 0), Math.max(2, b | 0), { type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
-    this.rt = mk(W, H, { depthBuffer: true, samples: Math.min(k4 ? Math.max(2, p.msaa) : W * H > 6e6 ? Math.min(2, p.msaa) : p.msaa, this.r.capabilities.maxSamples) });
+    this.rt = mk(W, H, { depthBuffer: true, samples: Math.min(k4 && !p.maxPx ? Math.max(2, p.msaa) : W * H > 6e6 ? Math.min(2, p.msaa) : p.msaa, this.r.capabilities.maxSamples) });
     this.rt.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); this.rL = mk(W, H, { type: THREE.UnsignedByteType });
     const s2 = Math.min(.5, Math.sqrt(1.35e6 / (W * H))), hW = W * s2, hH = H * s2; /* helper pictures at half size; on a 4K screen no larger than on a laptop. The main picture is never touched */ this.rSSR = p.ssr ? mk(hW, hH) : null; this.rAO = p.ao ? mk(hW, hH) : null; this.rAOB = p.ao ? mk(hW, hH) : null; this.rRays = p.rays ? mk(W / 4, H / 4) : null;
     this.mips = []; let a = W / 2, b = H / 2; for (let i = 0; i < p.bloom && b > 6; i++) { this.mips.push(mk(a, b)); a /= 2; b /= 2; }
-    this.mSSR.defines.STEPS = p.ssr || 1; this.mSSR.needsUpdate = true;
+    if (this.mSSR.defines.STEPS !== (p.ssr || 1)) { this.mSSR.defines.STEPS = p.ssr || 1; this.mSSR.needsUpdate = true; }
   }
   blit(m, t) { this.quad.material = m; this.r.setRenderTarget(t); this.r.render(this.qs, this.qc); }
   render(scene, cam) {
@@ -156,13 +161,13 @@ export class Gfx {
     for (let i = M.length - 1; i > 0; i--) { u.t.value = M[i].texture; u.px.value.set(1 / M[i].width, 1 / M[i].height); u.k.value = K ? .5 : .85; /* each wider ring half as strong: a tight halo */ this.blit(this.mUp, M[i - 1]); }
     U.tCol.value = C; U.tDepth.value = D; U.tBloom.value = M[0].texture; U.px.value.set(1 / this.W, 1 / this.H); this.rSSR ? U.pxH.value.set(1 / this.rSSR.width, 1 / this.rSSR.height) : U.pxH.value.set(2 / this.W, 2 / this.H);
     U.uExp.value = f.exposure; U.uBloom.value = K ? K.bloom : (f.bloom ?? 0.09); U.uBlur.value = f.blur * f.motionBlur; U.uCA.value = f.ca; U.uFlash.value = f.flash; U.uVig.value = (K ? .2 : .55) * f.vig; U.uSat.value = 1.12 * f.sat;
-    this.blit(this.mFinal, this.rL); const o = this.mOut.uniforms; o.t.value = this.rL.texture; o.px.value.set(1 / this.W, 1 / this.H); o.uSharp.value = clamp(p.sharp + (1 - this.dyn) * .9, 0, 1); o.uEdge.value = p.msaa ? .075 : .045; this.blit(this.mOut, null); r.autoClear = true;
+    this.blit(this.mFinal, this.rL); const o = this.mOut.uniforms; o.t.value = this.rL.texture; o.px.value.set(1 / this.W, 1 / this.H); o.uSharp.value = clamp(p.sharp + (1 - this.dyn) * .9 + (this.W < this.oW * .8 ? .15 : 0), 0, 1); o.uEdge.value = p.msaa ? .075 : .045; this.blit(this.mOut, null); r.autoClear = true;
   }
   /** Adaptive resolution that checks its own work. Browsers cap pages to 30 fps for reasons that have nothing to do with the GPU
    *  (Safari: Low Power Mode, an embedded page not touched yet, heat), and a cap looks exactly like a slow GPU from here. So when frames
    *  are late it tries a softer step, measures, and goes straight back to full sharpness if that did not help. */
   adapt(ms, target, enabled) {
-    if (Display.profile === 'k4') return this.adapt4(ms, target);
+    if (this.preset.maxPx) return enabled && !this.rs ? this.adapt4(ms, target) : undefined; if (Display.profile === 'k4') return this.adapt4(ms, target);
     const g = this.gov || (this.gov = { i: 0, n: 0, sum: 0, hold: 0, state: 'full', skip: 30 }), last = STEPS.length - 1, go = i => { g.i = i; this.dyn = STEPS[i]; this.resize(); g.skip = 20; };
     if (!enabled) { if (this.dyn !== 1) go(0); g.state = 'off'; g.n = g.sum = 0; return; } if (g.state === 'off') g.state = 'full';
     if (g.skip > 0) { g.skip--; return; } if (ms > 120) return; g.n++; g.sum += ms; g.hold -= ms; if (g.n < 75) return; const avg = this.avg = g.sum / g.n, late = avg > target * 1.2; g.n = g.sum = 0;
@@ -176,6 +181,6 @@ export class Gfx {
     const L = this.lock || (this.lock = { was: 0, hold: 0, late: 0 }), g = this.gov || (this.gov = { n: 0, sum: 0, skip: 60 }); g.state = 'lock'; if (this.dyn !== 1) { this.dyn = 1; this.resize(); }
     if (g.skip > 0) { g.skip--; return; } if (ms > 120) return; L.hold -= ms; g.n++; g.sum += ms; if (g.n < 90) return; const avg = this.avg = g.sum / g.n; g.n = g.sum = 0;
     if (L.hold > 0) return; if (avg <= target * 1.2) { L.late = 0; return; } if (++L.late < 2) return; L.late = 0; L.was ||= avg;
-    if (this.onTrim?.()) return; if (avg > L.was * .92) this.onUntrim?.(); L.was = 0; L.hold = 3e5;
+    if (this.onTrim?.()) return; if (avg > L.was * .92) this.onUntrim?.(); L.was = 0; L.hold = this.preset.maxPx ? 1e12 : 3e5;
   }
 }

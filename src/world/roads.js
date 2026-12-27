@@ -117,5 +117,5 @@ export function buildRoads(L, col, matStruct) {
     if (jg.v > 500) flush(); }
   flush();
   for (const g of conc.values()) if (!g.empty) { const m = new THREE.Mesh(g.build(), matStruct); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); }
-  joinMeshes(group, 384, 14000); group.userData.mat = mat; return group;
+  joinMeshes(group, 560, 30000); group.userData.mat = mat; return group;
 }

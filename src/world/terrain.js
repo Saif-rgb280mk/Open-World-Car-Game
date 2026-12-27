@@ -4,6 +4,7 @@ import { TX } from '../core/textures.js'; import { RIP_GLSL, MUD_GLSL } from './
 import { CS, NC, CELL, HALF, N, SURF } from './layout.js';
 /** mean brightness of each map's rock photo, as shader text */
 export const rockL = id => ({ shinkawa: '.221', redmesa: '.228', solara: '.39', ironspine: '.39' })[id] || '.294';
+/** the four chunks of a quarter tile, counted from its first */ const QD = [0, 1, 4, 5];
 export class Terrain {
   constructor(L, def) {
     this.L = L; this.def = def; this.group = new THREE.Group(); this.chunks = new Map(); this.sup = [];
@@ -64,9 +65,17 @@ export class Terrain {
         #endif`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor=tRgh;'], ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float dry=mix(.3,1.,clamp(uWet+smoothstep(.75,.6,tRgh),0.,1.)); material.specularColor*=dry; material.specularColorBlended*=dry; material.specularF90=dry*.8; }'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(tNrm,0.)).xyz);'], ...(def.winter ? [['#include <opaque_fragment>', 'gl_FragColor=vec4(outgoingLight,1.-tRefl);']] : [])] });
     this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', monteverro: '-.05', straight: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02', ironspine: '.06' })[def.id] || '0.', ROCKL: rockL(def.id) }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1; if (def.offroad) this.mat.defines.CRAG = 1; if (def.winter) this.mat.defines.WINTER = 1; G.uIce.value = def.ice ?? -1e4;
-    this.buildSplat(); for (let j = 0; j < NC / 4; j++) for (let i = 0; i < NC / 4; i++) { const m = this.mesh(i * 96, j * 96, 96, 4, 3.2); this.group.add(m); this.sup.push(m); m.userData = { i, j }; }
+    this.buildSplat(); for (let j = 0; j < NC / 4; j++) for (let i = 0; i < NC / 4; i++) { const m = this.mesh(i * 96, j * 96, 96, 4, 3.2); this.sup.push(m); m.userData = { i, j }; } this.blocks();
     this.idx = {};
   }
+  /** the far ground: its 768 m tiles are drawn four at a time. Which of the four show is a matter of the index list, rewritten when a tile gives way to a finer one or comes back */
+  blocks() {
+    const w = NC / 4; this.blk = []; for (let j = 0; j < w; j += 2) for (let i = 0; i < w; i += 2) { const T = []; for (let b = j; b < Math.min(w, j + 2); b++) for (let a = i; a < Math.min(w, i + 2); a++) T.push(this.sup[b * w + a]);
+      const g = new THREE.BufferGeometry(), nv = T.reduce((q, m) => q + m.geometry.attributes.position.count, 0), ni = T.reduce((q, m) => q + m.geometry.index.count, 0); for (const k in T[0].geometry.attributes) { const A = T[0].geometry.attributes[k], O = new A.array.constructor(nv * A.itemSize); let o = 0; for (const m of T) { O.set(m.geometry.attributes[k].array, o); o += m.geometry.attributes[k].array.length; } g.setAttribute(k, new THREE.BufferAttribute(O, A.itemSize, A.normalized)); }
+      g.setIndex(new THREE.BufferAttribute(new Uint16Array(ni), 1)); g.computeBoundingSphere(); let v = 0; for (const m of T) { m.v0 = v; v += m.geometry.attributes.position.count; } const me = new THREE.Mesh(g, this.mat); me.receiveShadow = me.castShadow = false; me.matrixAutoUpdate = false; this.group.add(me); this.blk.push({ me, T, s: -1 }); }
+  }
+  /** bring the index lists in line with the tiles that should show */
+  far() { for (const b of this.blk) { let s = 0; for (let i = 0; i < b.T.length; i++) if (b.T[i].visible) s |= 1 << i; if (s === b.s) continue; b.s = s; b.me.visible = s > 0; const I = b.me.geometry.index, A = I.array; let n = 0; for (const m of b.T) if (m.visible) { const q = m.geometry.index.array; for (let i = 0; i < q.length; i++) A[n + i] = q[i] + m.v0; n += q.length; } b.me.geometry.setDrawRange(0, n); I.needsUpdate = true; } }
   buildSplat() {
     const L = this.L, H = L.H, S = this.splat = new Uint8Array(N * N * 4), NR = this.nrm = new Int8Array(N * N * 3), sl = this.def.snowLine, red = this.def.id === 'redmesa';
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const a = H[k - (i > 0 ? 1 : 0)], b = H[k + (i < N - 1 ? 1 : 0)], c = H[k - (j > 0 ? N : 0)], d = H[k + (j < N - 1 ? N : 0)]; const nx = (a - b) / 16, nz = (c - d) / 16, l = 1 / Math.hypot(nx, 1, nz); NR[k * 3] = nx * l * 127; NR[k * 3 + 1] = l * 127; NR[k * 3 + 2] = nz * l * 127;
@@ -85,8 +94,8 @@ export class Terrain {
   /** the car jumped back by one repeat of the land: the pieces already built go with it */
   shift(d) {
     const n = d / 768, w = NC / 4, old = this.sup.map(s => ({ mid: s.userData.mid, ch: s.userData.ch, st: s.userData.st, v: s.visible })), used = new Set(), mv = m => { m.position.z += d; m.updateMatrix(); }, drop = m => { this.group.remove(m); m.geometry.dispose(); };
-    for (const s of this.sup) { const u = s.userData, j = u.j - n, q = j >= 0 && j < w ? j * w + u.i : -1, o = old[q]; if (o) used.add(q); u.mid = o?.mid || null; u.ch = o?.ch || null; u.st = o?.st || 0; s.visible = o ? o.v : true; if (u.mid) mv(u.mid); u.ch?.forEach(c => c && mv(c.m)); }
-    old.forEach((o, q) => { if (used.has(q)) return; if (o.mid) drop(o.mid); o.ch?.forEach(c => c && drop(c.m)); }); this.lz += d;
+    for (const s of this.sup) { const u = s.userData, j = u.j - n, q = j >= 0 && j < w ? j * w + u.i : -1, o = old[q]; if (o) used.add(q); u.mid = o?.mid || null; u.ch = o?.ch || null; u.st = o?.st || 0; s.visible = o ? o.v : true; if (u.mid) mv(u.mid); new Set(u.ch?.map(c => c?.m)).forEach(m => m && mv(m)); }
+    old.forEach((o, q) => { if (used.has(q)) return; if (o.mid) drop(o.mid); o.ch?.forEach(c => c && drop(c.m)); }); this.far(); this.lz += d;
   }
   /** Stream the ground around the camera, a few builds per call. Land is cut in 768 m tiles: beyond view a coarse one, further than the fine ring one medium mesh, and close by sixteen
    *  chunks, fine near the car. Nothing is recomputed until the camera has moved, unless pieces are still waiting to be built. */
@@ -95,10 +104,11 @@ export class Terrain {
     const R0 = 300 * view, R1 = 760 * view, S = 768, jobs = this._j || (this._j = []), pool = this._jp || (this._jp = []); let n = 0; const job = (d, s, q, k, lod) => { const o = pool[n] || (pool[n] = {}); o.d = d; o.s = s; o.q = q; o.k = k; o.lod = lod; jobs[n++] = o; };
     for (const s of this.sup) { const u = s.userData, dx = Math.max(0, Math.abs(px - (u.i + .5) * S + HALF) - S / 2), dz = Math.max(0, Math.abs(pz - (u.j + .5) * S + HALF) - S / 2), d = Math.hypot(dx, dz); u.st = d > R1 ? 0 : d < R0 + (u.st === 2 ? 120 : 20) ? 2 : 1;
       if (u.st === 1 && !u.mid) job(d + 150, s, 0, 0, 2); if (u.st !== 2) continue; const C = u.ch ||= Array(16).fill(null);
-      for (let q = 0; q < 16; q++) { const ci = u.i * 4 + (q >> 2), cj = u.j * 4 + (q & 3), e = Math.hypot(px - (ci + .5) * CS + HALF, pz - (cj + .5) * CS + HALF), c = C[q], lod = e < R0 || c?.lod === 1 && e < R0 + 60 ? 1 : 2; if (!c || c.lod !== lod) job(c ? e + 150 : e, s, q, 1, lod); } }
+      for (let q = 0; q < 16; q++) { const ci = u.i * 4 + (q >> 2), cj = u.j * 4 + (q & 3), e = Math.hypot(px - (ci + .5) * CS + HALF, pz - (cj + .5) * CS + HALF), c = C[q], lod = e < R0 || c?.lod === 1 && e < R0 + 60 ? 1 : 2; if (c?.lod !== 3 && (!c || c.lod !== lod)) job(c ? e + 150 : e, s, q, 1, lod); }
+      /* a quarter of the tile with nothing fine in it is one mesh instead of four */ for (let h = 0; h < 4; h++) { const q = (h >> 1) * 8 + (h & 1) * 2; let e = 1e9; for (const o of QD) e = Math.min(e, Math.hypot(px - (u.i * 4 + (q + o >> 2) + .5) * CS + HALF, pz - (u.j * 4 + (q + o & 3) + .5) * CS + HALF)); const one = C[q]?.lod === 3; if (!one && e > R0 + 90) { let w = 0; for (let i = 0; i < n; i++) if (!(jobs[i].s === s && jobs[i].k === 1 && QD.includes(jobs[i].q - q))) { const a = jobs[w]; pool[w] = jobs[w] = jobs[i]; pool[i] = jobs[i] = a; w++; } n = w; job(C[q] ? e + 200 : e, s, q, 2, 2); } else if (one && e < R0 + 20) job(e, s, q, 3, 0); } }
     jobs.length = n; if (n > budget) jobs.sort((a, b) => a.d - b.d); const made = Math.min(n, budget); this.busy = n > made; const drop = m => { this.group.remove(m); m.geometry.dispose(); };
-    for (let w = 0; w < made; w++) { const o = jobs[w], u = o.s.userData, m = o.k ? this.mesh((u.i * 4 + (o.q >> 2)) * 24, (u.j * 4 + (o.q & 3)) * 24, 24, o.lod, o.lod === 1 ? 1 : 1.6) : this.mesh(u.i * 96, u.j * 96, 96, 2, 1.6); this.group.add(m); if (o.k) { const c = u.ch[o.q]; if (c) drop(c.m); u.ch[o.q] = { m, lod: o.lod }; } else u.mid = m; }
+    for (let w = 0; w < made; w++) { const o = jobs[w], u = o.s.userData; if (o.k > 1) { const C = u.ch, old = new Set(QD.map(d => C[o.q + d]?.m)); if (o.k === 2) { const c = { m: this.mesh((u.i * 4 + (o.q >> 2)) * 24, (u.j * 4 + (o.q & 3)) * 24, 48, 2, 1.6), lod: 3 }; this.group.add(c.m); for (const d of QD) C[o.q + d] = c; } else for (const d of QD) { const ci = u.i * 4 + (o.q + d >> 2), cj = u.j * 4 + (o.q + d & 3), lod = Math.hypot(px - (ci + .5) * CS + HALF, pz - (cj + .5) * CS + HALF) < R0 ? 1 : 2, m = this.mesh(ci * 24, cj * 24, 24, lod, lod === 1 ? 1 : 1.6); this.group.add(m); C[o.q + d] = { m, lod }; } for (const m of old) if (m) drop(m); continue; } const m = o.k ? this.mesh((u.i * 4 + (o.q >> 2)) * 24, (u.j * 4 + (o.q & 3)) * 24, 24, o.lod, o.lod === 1 ? 1 : 1.6) : this.mesh(u.i * 96, u.j * 96, 96, 2, 1.6); this.group.add(m); if (o.k) { const c = u.ch[o.q]; if (c) drop(c.m); u.ch[o.q] = { m, lod: o.lod }; } else u.mid = m; }
     for (const s of this.sup) { const u = s.userData, near = u.st === 2 && u.ch && !u.ch.includes(null), mid = !near && u.st && !!u.mid; if (u.st === 0 && u.mid) { drop(u.mid); u.mid = null; } if (u.ch) { if (u.st !== 2 && (mid || !u.st)) { for (const c of u.ch) if (c) drop(c.m); u.ch = null; } else for (const c of u.ch) if (c) c.m.visible = near || u.st !== 2 && !mid && !u.ch.includes(null); } const keep = u.ch && !u.ch.includes(null) && !near && !mid; if (u.mid) { if (near) { drop(u.mid); u.mid = null; } else u.mid.visible = true; } s.visible = !near && !mid && !keep; }
-    return made;
+    this.far(); return made;
   }
 }

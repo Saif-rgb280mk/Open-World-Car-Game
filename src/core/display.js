@@ -24,7 +24,7 @@ export const Display = {
   quality() {
     if (/swiftshader|llvmpipe|software/i.test(caps.gpu) || caps.tex < 4096) return 'low'; const p = this.profile || this.detect();
     if (HANDHELD) { if (/iPhone|iPad|iPod|Macintosh/.test(ua)) return 'high'; return (navigator.deviceMemory || 6) <= 3 || /Adreno.*\b[3-5]\d\d\b|Adreno.*\b6[01]\d\b|Mali-(T|G3|G5[0-2])|PowerVR/i.test(caps.gpu) ? 'low' : 'high'; }
-    return p === 'k4' && caps.tex >= 8192 && !/Intel/i.test(caps.gpu) ? 'ultra' : 'high';
+    if (/Macintosh/.test(ua)) return 'mac'; return p === 'k4' && caps.tex >= 8192 && !/Intel/i.test(caps.gpu) ? 'ultra' : 'high';
   },
   /** touch buttons: only where fingers do the driving, unless chosen by hand */
   touch(set) { return set === 'on' || set !== 'off' && (HANDHELD || this.touched); },
