@@ -65,6 +65,8 @@ The numbers are in `RANGE` in `src/sim/vehicle.js`. Low gears can only be picked
 
 Every car can also shift by hand and hold a chosen speed (two rows, top left). Those rows and the mini map can be switched in Settings, Driving.
 
+Stress test: `node tools/testfuzz.mjs [maps] [cars] [seconds] [seed]` drives every car on every map with random hands on the controls.
+
 Hill tests: `node tools/testhill.mjs [cars] [surface] [degrees]` on perfect slopes, `node tools/testhold.mjs [cars] [modes]` on the rock map, `node tools/testslide.mjs [cars] [modes]` for the steepest hill each mode holds with the brake down.
 
 ## Performance readout
