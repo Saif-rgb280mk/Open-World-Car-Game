@@ -1,4 +1,5 @@
 // Climbable rock. One set of rock shapes is used for drawing and for the wheels: each shape carries a height map of its own upper surface.
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as THREE from 'three'; import { rng, fbm, clamp } from '../core/shared.js';
 export const KINDS = 5, M = 41; // 0-2 boulders, 3 slab, 4 ledge block
 let shapes = null;
@@ -14,8 +15,8 @@ function shape(k, low) {
   else if (k === 3) { pl.push([.16, .98, .06, .5], [-.3, .94, -.12, .62]); for (let q = 0; q < 7; q++) { const a = q * .9 + .3; pl.push([Math.cos(a) * .86, .5, Math.sin(a) * .86, .84 + .08 * ((q * .618) % 1)]); } }
   else pl.push([0, 1, .05, .62], [.06, .99, -.05, .64], [0, .12, .99, .5], [0, .1, -.99, .52], [.7, .7, 0, .92], [-.72, .69, 0, .9], [0, .75, .66, .76], [0, .72, -.69, .77]);
   for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); let r = 1; for (const [a, b, c, l] of pl) { const d = x * a + y * b + z * c; if (d * r > l) r = l / d; } const n1 = fbm(x * 2.3 + sd, y * 2.6 + z * 1.9, 3), n2 = fbm(z * 5.2 + sd, x * 4.1 + y * 6, 3), ly = Math.sin(y * (k > 2 ? 15 : 9) + n1 * 5 + sd); r *= 1 + .13 * n1 + .07 * n2 - .045 * clamp(ly * 3, -1, 1) * (1 - y * y); P.setXYZ(i, x * r, y * r, z * r); }
-  g.computeVertexNormals(); if (low) return g;
-  return { g, H: bake(g) };
+  const H = low ? null : bake(g); g.deleteAttribute('uv'); g.deleteAttribute('normal'); const s = mergeVertices(g, 1e-4); s.computeVertexNormals(); /* joined corners: rounded stone, not facets */ if (low) return s;
+  return { g: s, H };
 }
 export const rockShapes = () => shapes || (shapes = Array.from({ length: KINDS }, (_, k) => ({ ...shape(k), low: shape(k, 1), far: shape(k, 2) })));
 /** height of a unit rock at local x, z */
