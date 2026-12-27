@@ -2,7 +2,7 @@
 
 Solvane, an open-world 3D driving and racing game that runs in a phone browser. Built with Three.js and Vite.
 
-79 fictional cars (28 of them made for one map each: four per map, with tyres and springs chosen for its ground), seven maps, 93 events, traffic, police, weather, day and night, a garage with paint, parts and tuning, and saved progress. Controls: touch, keyboard and gamepad.
+87 fictional cars (8 of them Formula and GT circuit cars, 28 made for one map each: four per map, with tyres and springs chosen for its ground), seven maps, 93 events, traffic, police, weather, day and night, a garage with paint, parts and tuning, and saved progress. Controls: touch, keyboard and gamepad.
 
 ## Run it
 
@@ -53,8 +53,8 @@ The four wheel drive cars have a drive selector, top left, or `N` and `J` on a k
 | 2H | 0/100 | high | open | runs away, use the brake |
 | 4H | 50/50 | high | open | runs away, use the brake |
 | 4HLc | 50/50 | high | locked | slightly held back; stays put once stopped |
-| 4LL | 50/50 | low, x2.72 | open | slows to a stop and holds |
-| 4LLc | 50/50 | low, x2.72 | locked, axles too | slows hardest and holds |
+| 4LL (up to 30 km/h) | 50/50 | low, x2.72 | open | slows to a stop and holds |
+| 4LLc (up to 18 km/h) | 50/50 | low, x2.72 | locked, axles too | slows hardest and holds |
 
 The numbers are in `RANGE` in `src/sim/vehicle.js`. Low gears can only be picked below 40 km/h. The car never changes mode by itself. On a hill the brake holds the car; tap it twice to reverse.
 
