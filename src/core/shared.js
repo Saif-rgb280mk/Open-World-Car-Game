@@ -6,16 +6,23 @@ export const G = {
   uFogCol: { value: new C3(0.6, 0.7, 0.8) }, uFogSun: { value: new C3(1, 0.8, 0.5) }, uFogP: { value: new THREE.Vector4(0.00025, 0.004, 0, 0) },
   uNight: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uMud: { value: new THREE.Color(.19, .145, .1) }, uRain: { value: 0 }, uWind: { value: 0.4 },
   uLampCol: { value: new C3(1.0, 0.72, 0.42) }, uNoise: { value: null }, uAmb: { value: new C3(1, 1, 1) },
-  uCarPos: { value: new V3() }, uCab: { value: [new THREE.Vector4(1e6, 1e6, 0, 1), new THREE.Vector4(.7, 0, 1, 0)] }, uRip: { value: null }, uRipC: { value: new THREE.Vector4(0, 0, 1 / 32, 0) }, uRut: { value: null }, uRutC: { value: new THREE.Vector4(0, 0, 1 / 64, 0) }, uIce: { value: -1e4 }, uCarSh: { value: null }, uCarM: { value: new THREE.Matrix4() }, uCarK: { value: new THREE.Vector4(0, 1 / 1024, 0, 0) }, uCs: { value: new THREE.Vector4() }, uBeam: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uLamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
+  uCarPos: { value: new V3() }, uCab: { value: [new THREE.Vector4(1e6, 1e6, 0, 1), new THREE.Vector4(.7, 0, 1, 0)] }, uRip: { value: null }, uRipC: { value: new THREE.Vector4(0, 0, 1 / 32, 0) }, uRut: { value: null }, uRutC: { value: new THREE.Vector4(0, 0, 1 / 64, 0) }, uIce: { value: -1e4 }, uCarSh: { value: null }, uCarM: { value: new THREE.Matrix4() }, uCarK: { value: new THREE.Vector4(0, 1 / 1024, 0, 0) }, uCs: { value: new THREE.Vector4() }, uBeam: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uTail: { value: new THREE.Vector4() }, uLamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
 };
 { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; G.uRip.value = G.uRut.value = t; Object.defineProperty(G, 'rip0', { value: t, enumerable: false }); }
 const SC = THREE.ShaderChunk;
+/** Headlights: light falls off with the square of the distance, and the lens sends most of it far out along the road under a sharp cut-off, as a real dipped beam does. Only lamps with decay 2 use it */
+{ const c = SC.lights_pars_begin, a = 'float spotAttenuation = getSpotAttenuation( spotLight.coneCos, spotLight.penumbraCos, angleCos );'; if (!c.includes(a)) console.warn('headlight hook: three.js changed'); SC.lights_pars_begin = c.replace(a, `float spotAttenuation; if( spotLight.decay > 1.95 ){ vec3 bU = viewMatrix[ 1 ].xyz, bA = -spotLight.direction, bR = -light.direction; float el = dot( bR, bU ) - dot( bA, bU ), az = dot( bR, normalize( cross( bA, bU ) ) ); el -= .035 * clamp( az * 3., 0., .5 ); float dn = max( .030, -el ) / .030; float hot = exp( -az * az * 4.5 ) * .8 + exp( -az * az * 60. ) * .5; spotAttenuation = smoothstep( .25, .8, angleCos ) * hot * mix( 1. / ( pow( dn, 1.45 ) * ( 1. + dn * dn * .03 ) ), .10 * exp( -max( el, 0. ) * 7. ), smoothstep( -.012, .012, el ) ); } else spotAttenuation = getSpotAttenuation( spotLight.coneCos, spotLight.penumbraCos, angleCos );`); }
 { const a = 'light.color = directionalLight.color;'; if (!SC.lights_pars_begin.includes(a)) console.warn('sun light hook: three.js changed'); SC.lights_pars_begin = SC.lights_pars_begin.replace(a, `light.color = directionalLight.color;
 #ifdef USE_FOG
 		light.color *= (vCs>0.&&vCs<.5?1.-vCs:1.)*carShadow(vFogW);
 #endif`); }
 // a mirror-smooth surface can return more light than a half-float holds; the overflow showed as black dots inside highlights
 SC.lights_fragment_end += `
+#ifdef USE_FOG
+/* what the road throws back from the headlights, and the red of the tail lamps on whatever is behind the car */
+if(uBeam[0].w>.01){ vec3 bq=vFogW-uBeam[0].xyz; vec3 b1=bq-uBeam[1].xyz*3.; reflectedLight.indirectDiffuse+=material.diffuseColor*vec3(1.,.93,.82)*uBeam[0].w*.34/(1.+dot(b1,b1)*.045);
+  vec3 b2=uTail.xyz-vFogW; float r2=dot(b2,b2); if(r2<400.){ vec3 bn=(viewMatrix*vec4(b2/sqrt(r2+.02),0.)).xyz; reflectedLight.directDiffuse+=material.diffuseColor*vec3(1.,.045,.018)*uTail.w*(.25+.75*max(dot(normal,bn),0.))/(1.+r2*.55)*(1.-r2/400.); } }
+#endif
 reflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(48.));
 #ifdef USE_CLEARCOAT
 clearcoatSpecularDirect=min(clearcoatSpecularDirect,vec3(48.));
@@ -47,7 +54,7 @@ vec3 atmFog(vec3 col, vec3 wp){
 }
 #ifdef USE_FOG
 varying float vFogDepth; varying vec3 vFogW; varying float vCs;
-uniform sampler2DShadow uCarSh; uniform mat4 uCarM; uniform vec4 uCarK;
+uniform sampler2DShadow uCarSh; uniform mat4 uCarM; uniform vec4 uCarK; uniform vec4 uBeam[2],uTail;
 // the player's car has a shadow map of its own, wrapped tightly round it (game/carshadow.js): sharp at the tyres, softer the further the shadow falls
 float carShadow(vec3 w){ if(uCarK.x<.5) return 1.; vec3 gn=cross(dFdx(w),dFdy(w)); gn/=max(length(gn),1e-12); if(dot(gn,cameraPosition-w)<0.) gn=-gn; vec4 q=uCarM*vec4(w+gn*uCarK.w,1.); vec3 p=q.xyz; vec2 e=abs(p.xy-.5); if(!(max(e.x,e.y)<.49&&p.z<1.&&p.z>0.)) return 1.;
   float r=uCarK.y*(1.+clamp((p.z-uCarK.z)*70.,0.,9.)), s=0.; for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) s+=texture(uCarSh,vec3(p.xy+vec2(i,j)*r*1.35,p.z-.00025))*(i==0?2.:1.)*(j==0?2.:1.); return s/16.; }

@@ -13,7 +13,7 @@ export const PLUS = { name: 'High+', shadow: 2560, shadowR: 68, carSh: 1024, ssr
 /** High and Ultra give these back first, in this order, when the graphics chip cannot hold the frame rate: far shadows, far grass and view distance are hard to spot while driving, a soft picture is not */
 export const TRIM = { high: [{ msaa: 2, shadow: 2048, shadowR: 58, carSh: 1024, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24 }, { msaa: 2, shadow: 1536, shadowR: 48, carSh: 768, ssr: 12, bloom: 5, grass: 11000, view: .88, traffic: 14, peds: 18, fine: 5 }], ultra: [{ shadow: 3072, shadowR: 78, carSh: 1024, ssr: 22, grass: 23000, view: 1.18, traffic: 22, peds: 32 }, { shadow: 2048, shadowR: 58, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24, fine: 8 }] };
 /** the 4K monitor: Automatic starts here instead of plain Ultra. World shadows are drawn tight around the car, and nothing here ever touches resolution */
-export const FOURK = { name: '4K Sharp', msaa: 4, shadow: 2048, shadowR: 56, carSh: 2048, ssr: 20, bloom: 6, grass: 20000, view: 1.15, traffic: 20, peds: 28, fine: 9 };
+export const FOURK = { name: '4K Sharp', msaa: 4, shadow: 2048, shadowR: 56, carSh: 2048, ssr: 20, clouds: 2, bloom: 6, grass: 20000, view: 1.15, traffic: 20, peds: 28, fine: 9 };
 /** what a 4K monitor gives back, in this order, if the graphics chip is late: hidden work only. The last step also halves the edge samples; the picture stays at every pixel of the screen */
 export const TRIM4 = [{ msaa: 4, shadow: 2048, shadowR: 50, carSh: 2048, ssr: 14, bloom: 5, grass: 13000, view: 1, traffic: 16, peds: 22, fine: 7 }, { msaa: 4, shadow: 2048, shadowR: 44, carSh: 2048, ssr: 10, rays: 0, bloom: 5, grass: 9000, view: .9, traffic: 12, peds: 16, fine: 5 }, { msaa: 2, shadow: 2048, shadowR: 40, carSh: 1024, ssr: 8, rays: 0, bloom: 4, grass: 6000, view: .8, traffic: 10, peds: 12, fine: 4 }];
 /** render-scale steps the governor may use. The last one is the floor: below it the picture looks soft */
@@ -82,7 +82,7 @@ export class Gfx {
       vec4 b=texture2D(tCol,uv);vec3 col=b.rgb;
       if(uSSR>.5&&b.a<.985){vec4 r=vec4(0.);float sp=mix(5.,.9,smoothstep(.10,.34,1.-b.a));for(int i=-2;i<=2;i++)r+=texture2D(tSSR,uv+vec2(0.,float(i)*sp)*pxH);r/=5.;/* damp asphalt pulls lights into upright streaks, puddles stay clear */if(r.a>.01)col=mix(col,r.rgb/r.a,clamp((1.-b.a)*r.a,0.,1.));}
       if(uAO>.5){float a=texture2D(tAO,uv).r;col*=mix(a,1.,clamp(dot(col,vec3(.2)),0.,.6));}
-      if(uBlur>.001){vec3 s=col;float w=1.;float amt=uBlur*smoothstep(.03,.4,e);float j=h(uv+fract(uTime));for(int i=1;i<7;i++){vec2 u=uv-c*amt*(float(i)-j)/7.;s+=texture2D(tCol,u).rgb;w+=1.;}col=s/w;}
+      {float amt=uBlur*.42*smoothstep(.05,.45,e);if(amt>.002){vec3 s=col;float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));for(int i=0;i<11;i++)s+=min(texture2D(tCol,uv-c*amt*(float(i)+j)/11.).rgb,vec3(6.));col=s/12.;}}
       if(uCA>.001){col.r=mix(col.r,texture2D(tCol,uv-c*e*uCA).r,.8);col.b=mix(col.b,texture2D(tCol,uv+c*e*uCA).b,.8);}
       vec3 bl=texture2D(tBloom,uv).rgb;col+=bl*uBloom*(uFilm>.5?.5:1.);if(uRays>.0){vec2 o=px*3.;col+=(texture2D(tRays,uv+o).rgb+texture2D(tRays,uv-o).rgb+texture2D(tRays,uv+vec2(o.x,-o.y)).rgb+texture2D(tRays,uv+vec2(-o.x,o.y)).rgb+texture2D(tRays,uv+vec2(o.x*2.,0.)).rgb+texture2D(tRays,uv-vec2(o.x*2.,0.)).rgb+texture2D(tRays,uv+vec2(0.,o.y*2.)).rgb+texture2D(tRays,uv-vec2(0.,o.y*2.)).rgb)*.125;}
       if(uFilm>.5)col=film(col);else{col=tm(col);

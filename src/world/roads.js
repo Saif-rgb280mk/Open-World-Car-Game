@@ -14,7 +14,7 @@ export function roadMaterial(winter) {
     rep: [['#include <map_fragment>', `
       float lat=vR.x, s=vR.y, nd=vR.z, hw=vR.w, st=floor(vQ.x+.5), al=abs(lat); vec3 wp=vFogW; vec2 uv=vec2(lat,s);
       vec4 n1=nz(wp.xz*.0113), n2=nz(wp.xz*.06), n3=nz(wp.xz*.37); float far=smoothstep(35.,230.,vFogDepth);
-      vec3 base=mix(texture2D(tA,wp.xz*.23).rgb,texture2D(tA,wp.xz*.051).rgb,.3+.45*far); vec4 an=texture2D(tAN,wp.xz*.23); vec3 nm=an.xyz*2.-1.; float ht=an.a; float mk=0.; vec3 mc=vec3(.72,.71,.67); float dst=0.; float shoulder=smoothstep(hw+.05,hw+.75+n2.r*.6,al);
+      vec3 base=mix(texture2D(tA,wp.xz*.23).rgb,texture2D(tA,wp.xz*.051).rgb,.3+.45*far); vec4 an=texture2D(tAN,wp.xz*.23); vec3 nm=an.xyz*2.-1.; float nr=1.-smoothstep(9.,34.,vFogDepth); if(nr>.01){ /* close up: single stones of 5 to 12 mm in the binder, the broad bumps step back */ vec4 fd=texture2D(tAN,wp.xz*.91+n3.rg*.02); nm.xy=mix(nm.xy,nm.xy*.42+(fd.xy*2.-1.)*.62,nr); base*=1.+(fd.a-.62)*.85*nr; } else nm.xy*=.7; float ht=an.a; float mk=0.; vec3 mc=vec3(.72,.71,.67); float dst=0.; float shoulder=smoothstep(hw+.05,hw+.75+n2.r*.6,al);
       vec3 c=base*(.62+.5*n1.r); rRgh=.93; bool paved=st<9.5;
       if(paved){
         float lw=st<1.5?hw*.4:st<2.5?hw*.5:st<3.5?hw*.46:hw*.95; float lc=st>8.5?abs(mod(al+2.08,4.16)-2.08):st<1.5||(st>2.5&&st<3.5)?abs(mod(al,lw)-lw*.5):abs(al-(st<2.5?1.75:hw*.48));
@@ -61,7 +61,7 @@ export function roadMaterial(winter) {
       #endif
       // wetness: puddles fill low spots
       float pud=smoothstep(.605,.665,n1.a*.55+n2.a*.45+.18*(uWet-.5)+.05*smoothstep(hw*.7,hw,al))*(1.-shoulder)*(paved?1.:.7); float film=uWet*(1.-sn)*(vQ.y>2.5?0.:1.); float w=film*mix(paved?.30:.12,1.,pud); if(st>11.5&&!paved){ w=max(w*.4,mudW); film*=.35; } w=max(w,icy*.62); 
-      c*=mix(1.,mix(.60,.42,pud),film*(1.-.35*mk)); nm.xy*=1.-film*mix(.55,.97,pud); rRgh=mix(rRgh,mix(paved?.34:.6,.04,pud),film*(1.-shoulder*.6)); /* damp: .34, puddle: .04 */
+      c*=mix(1.,mix(.60,.42,pud),film*(1.-.35*mk)); nm.xy*=1.-film*mix(.62,.97,pud); rRgh=mix(rRgh,mix(paved?.34:.6,.04,pud),film*(1.-shoulder*.6)); /* damp: .34, puddle: .04 */
       if(uRain>.02) nm.xy+=rings(wp.xz)*.42*uRain*pud*(1.-far);
       rNrm=normalize(normalize(vWN)+vec3(nm.x,0.,nm.y)*.8); float ndv=max(0.,dot(normalize(cameraPosition-wp),normalize(mix(normalize(vWN),rNrm,.5)))); rRefl=clamp((.03+.97*pow(max(0.,1.-ndv),3.4))*w*1.12,0.,.92)*(1.-shoulder*.8);
       // street-light pools (lamps repeat every 37.5 m)
