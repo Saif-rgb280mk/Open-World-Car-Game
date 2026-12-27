@@ -18,6 +18,7 @@ export const RT = { // hw half width, lanes per direction, speed limit (m/s), st
   rural: { hw: 5, lanes: 1, v: 20, st: 4, grade: .09 }, mountain: { hw: 5.2, lanes: 1, v: 17, st: 5, grade: .115, rail: 1, ba: 19, ta: 30, sm: 60 },
   gravel: { hw: 4.6, lanes: 1, v: 13, st: 10, surf: 1, grade: .15, ba: 24, ta: 40, sm: 45 }, dirt: { hw: 4, lanes: 0, v: 10, st: 11, surf: 2, grade: .2, ba: 40, ta: 60, sm: 25 }, mud: { hw: 4, lanes: 0, v: 8, st: 12, surf: 6, grade: .22, ba: 40, ta: 60, sm: 20 }, trail: { hw: 4.4, lanes: 0, v: 3, st: 11, surf: 2, grade: .44, ba: 90, ta: 900, sm: 12 },
   /* race track: hw covers track, kerbs, run-off and pits (world/track.js); race: half width of the part cars race on. No traffic */ circuit: { hw: TW.half, race: TW.race, lanes: 0, v: 60, st: 0, grade: .05, sm: 80, seg: 2.6 },
+  /* the endless straight road, drawn by strip.js */ strip: { hw: 12.4, race: 10.4, lanes: 0, v: 90, st: 9, grade: .05 },
   // winter roads. bank: height of the ploughed snow along both sides
   plowed: { hw: 5.4, lanes: 1, v: 18, st: 4, grade: .08, bank: .62, ba: 14, ta: 30, sm: 80 }, snowroad: { hw: 5, lanes: 1, v: 13, st: 13, surf: 10, grade: .1, bank: .7, ba: 24, ta: 40, sm: 60 }, snowpass: { hw: 5.2, lanes: 1, v: 11, st: 13, surf: 10, grade: .115, rail: 1, bank: .55, ba: 24, ta: 34, sm: 60 },
   snowtrail: { hw: 4.2, lanes: 0, v: 7, st: 14, surf: 10, grade: .27, bank: .3, ba: 60, ta: 200, sm: 22 }, iceroad: { hw: 7, lanes: 0, v: 8, st: 15, surf: 12, grade: .1, ba: 60, ta: 200, sm: 20 },
@@ -85,7 +86,7 @@ export class Layout {
     for (const p of this.paths) {
       const T = RT[p.type], [all, ranges] = this.trace(p);
       this.profile(all, T, p, ranges);
-      for (const [i0, i1, na, nb] of ranges) { const sm = all.slice(i0, i1 + 1).map(s => ({ ...s })); const A = na || this.node(null, sm[0].x, sm[0].z, { y: sm[0].y }), B = nb || this.node(null, sm[sm.length - 1].x, sm[sm.length - 1].z, { y: sm[sm.length - 1].y }); if (!na && sm === ranges) 0; const e = this.edgeRaw(A, B, null, p.type, { path: p, name: p.o.name }); e.S = sm; if (T.race) this.lap(e, A, B); }
+      for (const [i0, i1, na, nb] of ranges) { const sm = all.slice(i0, i1 + 1).map(s => ({ ...s })); const A = na || this.node(null, sm[0].x, sm[0].z, { y: sm[0].y }), B = nb || this.node(null, sm[sm.length - 1].x, sm[sm.length - 1].z, { y: sm[sm.length - 1].y }); if (!na && sm === ranges) 0; const e = this.edgeRaw(A, B, null, p.type, { path: p, name: p.o.name }); e.S = sm; if (T.race && this.track) this.lap(e, A, B); }
     }
     for (const n of this.nodes) if (n.y == null) n.y = this.h0(n.x, n.z);
   }

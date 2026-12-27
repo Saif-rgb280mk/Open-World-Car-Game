@@ -1,0 +1,9 @@
+// every car: full gas along the endless straight without steering (must stay straight), then into the bumper rail at an angle (must slide along it, stay inside and upright)
+import { CARS } from '../src/cars/specs.js'; import { Vehicle } from '../src/sim/vehicle.js'; import { MAPS } from '../src/world/maps.js'; import { Layout } from '../src/world/layout.js'; import { Colliders } from '../src/world/collide.js';
+const m = MAPS.find(q => q.id === 'straight'), L = new Layout(m); m.roads(L); L.build(); const col = new Colliders(); for (const s of [1, -1]) col.wall(s * 12.75, -4600, s * 12.75, 4600, L.y0 - 2, L.y0 + 9, 2); let bad = 0;
+for (const c of CARS) {
+  const run = (x, yaw, secs, u0 = 0) => { const v = new Vehicle(c, L, col); v.isPlayer = true; v.place(x, 0, yaw); v.running = true; const I = { thr: 1, brk: 0, steer: 0, hb: 0, nos: false, up: 0, dn: 0, analog: 1 }; if (u0) { v.vx = Math.sin(yaw) * u0; v.vz = Math.cos(yaw) * u0; v.w.fill(u0 / v.R); } let out = 0, tilt = 0, d = 0, t10 = 0, t100 = 0; for (let i = 0; i < secs * 120; i++) { const z = v.z; v.step(1 / 120, I, 1); d += Math.abs(v.z - z); if (v.z > 3000) v.z -= 3072; out = Math.max(out, Math.abs(v.x)); tilt = Math.max(tilt, Math.abs(v.ph)); if (!t10 && v.kmh >= 10) t10 = i / 120; if (!t100 && v.kmh >= 100) t100 = i / 120; } return { v, out, tilt, d, t10, t100 }; };
+  const a = run(0, 0, 20), b = run(6, .12, 6, Math.min(c.vmax * .8, 380) / 3.6), e = [];
+  if (a.out > .3) e.push('drifts ' + a.out.toFixed(2)); if (b.out > 12.75 || b.tilt > .7) e.push(`rail x ${b.out.toFixed(2)} tilt ${b.tilt.toFixed(2)}`); if (!(b.d > 60) || !Number.isFinite(b.v.x + b.v.y)) e.push('stuck at the rail, moved ' + b.d.toFixed(0)); if (e.length) { bad++; console.log(c.id, e.join(', ')); }
+}
+console.log(CARS.length + ' cars, ' + bad + ' with a problem');

@@ -17,14 +17,15 @@ export function roadMaterial(winter) {
       vec3 base=mix(texture2D(tA,wp.xz*.23).rgb,texture2D(tA,wp.xz*.051).rgb,.3+.45*far); vec4 an=texture2D(tAN,wp.xz*.23); vec3 nm=an.xyz*2.-1.; float ht=an.a; float mk=0.; vec3 mc=vec3(.72,.71,.67); float dst=0.; float shoulder=smoothstep(hw+.05,hw+.75+n2.r*.6,al);
       vec3 c=base*(.62+.5*n1.r); rRgh=.93; bool paved=st<9.5;
       if(paved){
-        float lw=st<1.5?hw*.4:st<2.5?hw*.5:st<3.5?hw*.46:hw*.95; float lc=st<1.5||(st>2.5&&st<3.5)?abs(mod(al,lw)-lw*.5):abs(al-(st<2.5?1.75:hw*.48));
+        float lw=st<1.5?hw*.4:st<2.5?hw*.5:st<3.5?hw*.46:hw*.95; float lc=st>8.5?abs(mod(al+2.08,4.16)-2.08):st<1.5||(st>2.5&&st<3.5)?abs(mod(al,lw)-lw*.5):abs(al-(st<2.5?1.75:hw*.48));
         float wear=(1.-smoothstep(.2,.62,abs(lc-.82)))*(.6+.5*n1.g); if(vQ.y>1.5)wear=0.; c*=1.-wear*.2; rRgh-=wear*.16; 
         float pt=step(.72,nz(vec2(floor(s/13.)*.137,floor((lat+hw)/3.6)*.31)).r)*step(st,2.5); c*=1.-pt*.16;
-        float ck=smoothstep(.035,.0,abs(n2.r-.5+.12*(n3.r-.5)))*smoothstep(.52,.68,n1.a); c*=1.-ck*.55*(1.-far);
+        float ck=smoothstep(.035,.0,abs(n2.r-.5+.12*(n3.r-.5)))*smoothstep(.52,.68,n1.a); if(st>8.5)ck*=.18; c*=1.-ck*.55*(1.-far);
         float sc=smoothstep(.02,.0,abs(nz(vec2(lat*.07,s*.011)).g-.5))*.35; c*=1.-sc*(1.-far);
         float mf=smoothstep(st<2.5?4.:7.,st<2.5?4.6:9.,nd); float edge=ln(al-(hw-.42),.075);
         if(st<1.5){ mk=max(edge,max(ln(al-.16,.06),ln(al-lw*1.1,.065)*dash(s,9.,.45))); if(al<.35)mc=vec3(.8,.52,.1); }
         else if(st<2.5){ mk=max(ln(lat,.07)*dash(s,8.,.55),ln(al-3.7,.05)*.9); mk=max(mk,step(3.7,al)*ln(mod(s,6.)-3.,.05)*step(al,hw-.4)*.8); }
+        else if(st>8.5){ /* endless straight: five lanes */ mk=max(ln(al-10.4,.10),ln(abs(al-4.16)-2.08,.075)*dash(s,16.,.375)); }
         else if(st<3.5){ mk=max(edge*1.,max(ln(al-.2,.075),ln(al-hw*.48,.07)*dash(s,12.,.4))); if(al<.4)mc=vec3(.8,.53,.12);}
         else { mk=max(edge*.9,max(ln(lat-.14,.06),ln(lat+.14,.06)*(st>4.5?1.:dash(s,12.,.35)))); if(al<.4&&st>4.5)mc=vec3(.8,.53,.12); }
         mk*=mf;
@@ -65,6 +66,7 @@ export function roadMaterial(winter) {
       rNrm=normalize(normalize(vWN)+vec3(nm.x,0.,nm.y)*.8); float ndv=max(0.,dot(normalize(cameraPosition-wp),normalize(mix(normalize(vWN),rNrm,.5)))); rRefl=clamp((.03+.97*pow(max(0.,1.-ndv),3.4))*w*1.12,0.,.92)*(1.-shoulder*.8);
       // street-light pools (lamps repeat every 37.5 m)
       if(uNight>.01&&vQ.y<2.5){ float lp=(st<2.5||vQ.z>5.)?1.:0.; if(lp>.5){ float ds=mod(s,37.5)-18.75, dl=al-(hw-1.8); float I=1./pow(1.+(ds*ds*.8+dl*dl)*.021,2.); totalEmissiveRadiance+=c*uLampCol*I*uNight*2.6; } }
+      if(uNight>.01&&st>8.5&&st<9.5){ float j=floor(s/48.),ds=mod(s,48.)-24.,dl=lat*(mod(j,2.)*2.-1.)-10.5; totalEmissiveRadiance+=c*uLampCol*uNight*4.2/pow(1.+(ds*ds*.55+dl*dl)*.0105,2.); }
       if(vQ.y>2.5) totalEmissiveRadiance+=c*vec3(1.,.8,.55)*(.65+.7*(1.-smoothstep(0.,6.,abs(mod(s,12.)-6.))));
       // street lamps on wet asphalt: long soft streaks on the damp parts, clean lights in the puddles
       if(uNight>.01&&film>.05&&far<.98){ vec3 V=normalize(cameraPosition-wp); for(int i=0;i<4;i++){ vec3 d=uLamps[i].xyz-wp; float r2=dot(d,d); vec3 H=normalize(d/sqrt(r2+.01)+V); float nh=max(dot(rNrm,H),0.); totalEmissiveRadiance+=uLampCol*uLamps[i].w*film*(1.-far)*(pow(nh,90.)*.22*(1.-pud)+pow(nh,1400.)*3.*pud)/(1.+r2*.004); } }
@@ -79,7 +81,7 @@ export function buildRoads(L, col, matStruct) {
   const add = (g) => { if (g.empty) return; const m = new THREE.Mesh(g.build(), mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1; group.add(m); m.userData.road = 1; };
   const STEEL = [.62, .64, .66], CON = [.62, .61, .58], MET = [2, 6, 0, 0], PLAIN = [0, 7, 0, 0];
   for (const e of L.edges) {
-    if (e.track) continue; /* drawn by circuit.js */ const S = e.S, T = e.T, hw = T.hw, n = S.length; let g = new Geo(EX), acc = 0; const jA = e.a.junction, jB = e.b.junction; const rA = e.city ? 0 : Math.max(...e.a.edges.map(q => q.T.hw)) * 0.75, rB = e.city ? 0 : Math.max(...e.b.edges.map(q => q.T.hw)) * 0.75;
+    if (e.track || e.type === 'strip') continue; /* drawn by circuit.js and strip.js */ const S = e.S, T = e.T, hw = T.hw, n = S.length; let g = new Geo(EX), acc = 0; const jA = e.a.junction, jB = e.b.junction; const rA = e.city ? 0 : Math.max(...e.a.edges.map(q => q.T.hw)) * 0.75, rB = e.city ? 0 : Math.max(...e.b.edges.map(q => q.T.hw)) * 0.75;
     const fr = i => { const a = S[Math.max(0, i - 1)], b = S[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
     const cut0 = e.city ? (e.a.x === e.b.x ? e.city.hwZ(e.city.zs.indexOf(e.a.z)) : e.city.hwX(e.city.xs.indexOf(e.a.x))) : 0, cut1 = e.city ? (e.a.x === e.b.x ? e.city.hwZ(e.city.zs.indexOf(e.b.z)) : e.city.hwX(e.city.xs.indexOf(e.b.x))) : 0;
     let base = -1; const rows = [], H4 = s => T.bank ? [s.bp || 0, s.bm || 0] : 0;
@@ -109,7 +111,7 @@ export function buildRoads(L, col, matStruct) {
   }
   // junction patches
   let jg = new Geo(EX); const flush = () => { add(jg); jg = new Geo(EX); };
-  for (const nd of L.nodes) { if (!nd.edges.length || nd.edges[0].track) continue; const paved = nd.edges.some(e => !e.T.surf);
+  for (const nd of L.nodes) { if (!nd.edges.length || nd.edges[0].track || nd.edges[0].type === 'strip') continue; const paved = nd.edges.some(e => !e.T.surf);
     if (nd.city) { const g = nd.city, i = g.xs.indexOf(nd.x), j = g.zs.indexOf(nd.z), a = g.hwX(i), b = g.hwZ(j); jg.at.aQ = [1, 2, 0]; const ox = i === 0 ? -1 : i === g.xs.length - 1 ? 1 : 0, oz = j === 0 ? -1 : j === g.zs.length - 1 ? 1 : 0, out = (sx, sz, m) => [sx * 3, ox ? (sx === ox ? -m : 2 * a + m) : 99, oz ? (sz === oz ? -m : 2 * b + m) : 99, 60]; const P = (sx, sz) => { jg.at.aR = out(sx, sz, 0); return jg.vert(nd.x + sx * a, nd.y + .004, nd.z + sz * b, 0, 1, 0); }; const k = P(-1, -1); P(-1, 1); P(1, 1); P(1, -1); jg.i.push(k, k + 1, k + 2, k, k + 2, k + 3); const O = (sx, sz) => { jg.at.aR = out(sx, sz, CE[0]); return jg.vert(nd.x + sx * (a + CE[0]), nd.y + CE[1], nd.z + sz * (b + CE[0]), 0, 1, 0); }; const o = O(-1, -1); O(-1, 1); O(1, 1); O(1, -1); for (let q = 0; q < 4; q++) { const n = (q + 1) % 4; jg.i.push(k + q, o + q, o + n, k + q, o + n, k + n); } }
     else if (nd.junction || nd.edges.length === 1) { const R = Math.max(...nd.edges.map(e => e.T.hw)) * 1.03 + .4, st = paved ? 4 : nd.edges[0].T.st; jg.at.aQ = [st, 2, 0]; jg.at.aR = [0, 0, 0, R - 1.6]; const c = jg.vert(nd.x, nd.y + .035, nd.z, 0, 1, 0), M = 22; for (let q = 0; q <= M; q++) { const t = q / M * 6.28318; let y = nd.y + .02; jg.at.aR = [R, 0, 0, R - 1.6]; jg.vert(nd.x + Math.cos(t) * R, y - .03, nd.z + Math.sin(t) * R, 0, 1, 0); } for (let q = 0; q < M; q++) jg.i.push(c, c + 2 + q, c + 1 + q); }
     if (jg.v > 500) flush(); }

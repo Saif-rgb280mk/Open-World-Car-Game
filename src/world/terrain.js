@@ -63,7 +63,7 @@ export class Terrain {
         c*=.76+.24*smoothstep(-.1,.45,n2.g+.2); diffuseColor.rgb=c;
         #endif`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor=tRgh;'], ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float dry=mix(.3,1.,clamp(uWet+smoothstep(.75,.6,tRgh),0.,1.)); material.specularColor*=dry; material.specularColorBlended*=dry; material.specularF90=dry*.8; }'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(tNrm,0.)).xyz);'], ...(def.winter ? [['#include <opaque_fragment>', 'gl_FragColor=vec4(outgoingLight,1.-tRefl);']] : [])] });
-    this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', monteverro: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02', ironspine: '.06' })[def.id] || '0.', ROCKL: rockL(def.id) }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1; if (def.offroad) this.mat.defines.CRAG = 1; if (def.winter) this.mat.defines.WINTER = 1; G.uIce.value = def.ice ?? -1e4;
+    this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', monteverro: '-.05', straight: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02', ironspine: '.06' })[def.id] || '0.', ROCKL: rockL(def.id) }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1; if (def.offroad) this.mat.defines.CRAG = 1; if (def.winter) this.mat.defines.WINTER = 1; G.uIce.value = def.ice ?? -1e4;
     this.buildSplat(); for (let j = 0; j < NC / 4; j++) for (let i = 0; i < NC / 4; i++) { const m = this.mesh(i * 96, j * 96, 96, 4, 3.2); this.group.add(m); this.sup.push(m); m.userData = { i, j }; }
     this.idx = {};
   }
@@ -81,6 +81,12 @@ export class Terrain {
     sk(i => [i, 0], true); sk(i => [i, m - 1], false); sk(i => [0, i], false); sk(i => [m - 1, i], true);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(NO, 3, true)); g.setAttribute('aSp', new THREE.BufferAttribute(SP, 4, true)); g.setIndex(new THREE.BufferAttribute(V > 65535 ? new Uint32Array(ix) : new Uint16Array(ix), 1)); g.computeBoundingSphere();
     const me = new THREE.Mesh(g, this.mat); me.receiveShadow = step < 4; me.castShadow = false; me.matrixAutoUpdate = false; return me;
+  }
+  /** the car jumped back by one repeat of the land: the pieces already built go with it */
+  shift(d) {
+    const n = d / 768, w = NC / 4, old = this.sup.map(s => ({ mid: s.userData.mid, ch: s.userData.ch, st: s.userData.st, v: s.visible })), used = new Set(), mv = m => { m.position.z += d; m.updateMatrix(); }, drop = m => { this.group.remove(m); m.geometry.dispose(); };
+    for (const s of this.sup) { const u = s.userData, j = u.j - n, q = j >= 0 && j < w ? j * w + u.i : -1, o = old[q]; if (o) used.add(q); u.mid = o?.mid || null; u.ch = o?.ch || null; u.st = o?.st || 0; s.visible = o ? o.v : true; if (u.mid) mv(u.mid); u.ch?.forEach(c => c && mv(c.m)); }
+    old.forEach((o, q) => { if (used.has(q)) return; if (o.mid) drop(o.mid); o.ch?.forEach(c => c && drop(c.m)); }); this.lz += d;
   }
   /** Stream the ground around the camera, a few builds per call. Land is cut in 768 m tiles: beyond view a coarse one, further than the fine ring one medium mesh, and close by sixteen
    *  chunks, fine near the car. Nothing is recomputed until the camera has moved, unless pieces are still waiting to be built. */

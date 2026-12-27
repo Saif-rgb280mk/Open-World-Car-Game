@@ -69,7 +69,11 @@ export const RING_GLSL = `vec2 rings(vec2 w){ vec2 g=w*3.2, id=floor(g), q=fract
 export const LAMP_GLSL = `uniform vec4 uLamps[4]; uniform vec3 uLampCol;
 void lampLight(vec3 N,vec3 wp,vec3 alb,inout vec3 df,inout vec3 sp){ vec3 V=normalize(cameraPosition-wp); for(int i=0;i<4;i++){ vec3 d=uLamps[i].xyz-wp; float r2=dot(d,d); vec3 l=d/sqrt(r2+.01); float at=uLamps[i].w/(1.+r2*.018); df+=alb*uLampCol*at*(max(dot(N,l),0.)*2.1+.26*(.75-.25*N.y)); sp+=uLampCol*at*(pow(max(dot(N,normalize(l+V)),0.),240.)*8.+pow(max(dot(N,normalize(l+V)),0.),24.)*.16); } }`;
 /** Patch a built-in material. ops: {vPars,vMain,fPars, rep:[[needle,replacement(frag)]], vrep, uniforms} */
+/** On a map that repeats, ground patterns must repeat with it: every pattern scale is moved to the nearest one that fits a whole number of times. m: length of the repeat, 0 = off; build: only while the world's own materials are made */
+export const LOOP = { m: 0, build: 0, k(s, l = this.m) { return this.m ? Math.max(1, Math.round(s * l)) / l : s; } };
+const loopify = src => { const f = (s, l) => LOOP.k(+s, l).toFixed(7), T = LOOP.m, R = T / 5; return src.replace(/((?:wp|vFogW)\.(?:xz|zx|zy|xy)\*)(\d*\.\d+)/g, (_, a, s) => a + f(s, T)).replace(/(\bw2\*)(\d*\.\d+)/g, (_, a, s) => a + f(s, R)).replace(/(\bk[sb]=)(\d*\.\d+)/g, (_, a, s) => a + f(s, R)).replace(/(,s\*)(\d*\.\d+)/g, (_, a, s) => a + f(s, T)); };
 export function patch(mat, key, o) {
+  if (LOOP.build) { key += 'loop'; o = { ...o, fPars: o.fPars && loopify(o.fPars), rep: o.rep?.map(([a, b]) => [a, loopify(b)]) }; }
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, o.uniforms || {});
     if (o.vPars) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + o.vPars);

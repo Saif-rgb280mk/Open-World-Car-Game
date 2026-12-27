@@ -1,6 +1,6 @@
 // Procedurally generated tileable PBR textures (all original).
 import * as THREE from 'three';
-import { noise, fbm, ridge, rng, clamp, lerp, sstep } from './shared.js';
+import { noise, fbm, ridge, rng, clamp, lerp, sstep, LOOP } from './shared.js';
 /** anisotropic filtering keeps road and wall textures sharp at a shallow angle; clamped to what the GPU supports */
 let MAXA = 1; export const setAniso = n => { MAXA = n; }; const ani = n => Math.min(MAXA, n);
 const wrap = (t, srgb, an = 8) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = ani(Math.max(an, 8)); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
@@ -9,7 +9,7 @@ function hmap(n, f) { const h = new Float32Array(n * n); for (let y = 0; y < n; 
 function normalFrom(h, n, s, extra) { return make(n, (u, v, o, x, y) => { const a = h[y * n + (x + 1) % n] - h[y * n + (x - 1 + n) % n], b = h[((y + 1) % n) * n + x] - h[((y - 1 + n) % n) * n + x]; const nx = -a * s, ny = -b * s, l = 1 / Math.hypot(nx, ny, 1); o[0] = (nx * l * 0.5 + 0.5) * 255; o[1] = (ny * l * 0.5 + 0.5) * 255; o[2] = (l * 0.5 + 0.5) * 255; o[3] = extra ? extra(x, y) * 255 : 255; }); }
 export const TX = {};
 /** 0..1 how much of a puddle stands here: the same mask the road is drawn with (world/roads.js) */
-export function puddle(x, z, wet) { if (!TX.noise || wet < .05) return 0; const d = TX.noise.image.data, a = (u, v) => { u = (u - Math.floor(u)) * 256; v = (v - Math.floor(v)) * 256; const i = u | 0, j = v | 0, p = u - i, q = v - j, g = (i, j) => d[((j & 255) * 256 + (i & 255)) * 4 + 3]; return ((g(i, j) * (1 - p) + g(i + 1, j) * p) * (1 - q) + (g(i, j + 1) * (1 - p) + g(i + 1, j + 1) * p) * q) / 255; }; return sstep(.605, .665, a(x * .0113, z * .0113) * .55 + a(x * .06, z * .06) * .45 + .18 * (wet - .5)); }
+export function puddle(x, z, wet) { if (!TX.noise || wet < .05) return 0; const d = TX.noise.image.data, a = (u, v) => { u = (u - Math.floor(u)) * 256; v = (v - Math.floor(v)) * 256; const i = u | 0, j = v | 0, p = u - i, q = v - j, g = (i, j) => d[((j & 255) * 256 + (i & 255)) * 4 + 3]; return ((g(i, j) * (1 - p) + g(i + 1, j) * p) * (1 - q) + (g(i, j + 1) * (1 - p) + g(i + 1, j + 1) * p) * q) / 255; }; return sstep(.605, .665, a(x * LOOP.k(.0113), z * LOOP.k(.0113)) * .55 + a(x * LOOP.k(.06), z * LOOP.k(.06)) * .45 + .18 * (wet - .5)); }
 export function buildTextures() {
   // R,G,B,A = four independent fbm/noise channels, used by shaders everywhere
   TX.noise = make(256, (u, v, o) => { o[0] = 128 + 210 * fbm(u * 4, v * 4, 5, 4); o[1] = 128 + 210 * fbm(u * 8 + 31, v * 8 + 7, 4, 8); o[2] = 255 * ridge(u * 8, v * 8, 1) * 0 + 128 + 200 * noise(u * 32, v * 32, 32); o[3] = 128 + 210 * fbm(u * 16 + 3, v * 16 + 61, 4, 16); });
@@ -47,7 +47,7 @@ export function buildTextures() {
   return TX;
 }
 function ridge2(u, v, w) { const a = 1 - Math.abs(noise(u * 6 + w * 2, v * 6, 6) * 1.6), b = 1 - Math.abs(noise(u * 12 + 9, v * 12 + w * 3, 12) * 1.6); return clamp(a, 0, 1) ** 2 * 0.6 + clamp(b, 0, 1) ** 2 * 0.4; }
-const BIOME = { shinkawa: ['grass', 'scrub', 'rockC', 'sand', 'dirt', 'green'], valmera: ['grass', 'scrub', 'rockA', 'gravel', 'dirt', 'green'], monteverro: ['grass', 'scrub', 'rockA', 'gravel', 'dirt', 'green'], redmesa: ['desert', 'dry', 'rockB', 'sand', 'dirt', 'dry'], solara: ['dry', 'grass', 'rockD', 'sand', 'dirt', 'med'], blackpine: ['forest', 'grass', 'rockA', 'sand', 'dirt', 'wild'], ironspine: ['dry', 'dirt', 'rockD', 'sand', 'dirt', 'dry'], skarnfell: ['forest', 'scrub', 'rockA', 'gravel', 'dirt', 'med'] };
+const BIOME = { shinkawa: ['grass', 'scrub', 'rockC', 'sand', 'dirt', 'green'], valmera: ['grass', 'scrub', 'rockA', 'gravel', 'dirt', 'green'], monteverro: ['grass', 'scrub', 'rockA', 'gravel', 'dirt', 'green'], straight: ['grass', 'scrub', 'rockA', 'gravel', 'dirt', 'green'], redmesa: ['desert', 'dry', 'rockB', 'sand', 'dirt', 'dry'], solara: ['dry', 'grass', 'rockD', 'sand', 'dirt', 'med'], blackpine: ['forest', 'grass', 'rockA', 'sand', 'dirt', 'wild'], ironspine: ['dry', 'dirt', 'rockD', 'sand', 'dirt', 'dry'], skarnfell: ['forest', 'scrub', 'rockA', 'gravel', 'dirt', 'med'] };
 const cacheT = new Map(), ld = new THREE.TextureLoader();
 const photo = (n, srgb = true, an = 8) => { let p = cacheT.get(n); if (!p) { p = ld.loadAsync('tex/' + n + (/^[tg]_/.test(n) ? '.webp' : '.jpg')).then(t => wrap(t, srgb, an)); p.catch(() => cacheT.delete(n)); cacheT.set(n, p); } return p; };
 /** photographic ground, rock and foliage textures for one map */
