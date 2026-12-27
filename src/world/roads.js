@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { G, patch, NOISE_GLSL, clamp, lerp } from '../core/shared.js';
-import { TX } from '../core/textures.js';
+import { TX } from '../core/textures.js'; import { RIP_GLSL, MUD_GLSL } from './wake.js';
 import { Geo } from '../core/geo.js';
 import { RT, SKIRT } from './layout.js'; const CE = SKIRT.city[0], RE = SKIRT.road;
 export function roadMaterial() {
   return patch(new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 'road', {
     uniforms: { tA: { value: TX.asphalt }, tAN: { value: TX.asphaltN }, tS: { value: TX.dirt }, tSN: { value: TX.dirtN } },
     vPars: 'attribute vec4 aR; attribute vec3 aQ; varying vec4 vR; varying vec3 vQ; varying vec3 vWN;', vrep: [['#include <begin_vertex>', '#include <begin_vertex>\nvR=aR;vQ=aQ;vWN=normal;']],
-    fPars: NOISE_GLSL + `varying vec4 vR; varying vec3 vQ; varying vec3 vWN; uniform sampler2D tA,tAN,tS,tSN; uniform float uWet,uSnow,uNight,uRain,uTime; uniform vec3 uLampCol; float rRgh,rRefl; vec3 rNrm;
+    fPars: NOISE_GLSL + `varying vec4 vR; varying vec3 vQ; varying vec3 vWN; uniform sampler2D tA,tAN,tS,tSN; uniform float uWet,uSnow,uNight,uRain,uTime; uniform vec3 uLampCol; float rRgh,rRefl,mudW=0.; vec3 rNrm;
       float ln(float x,float w){float a=fwidth(x);return 1.-smoothstep(w-a,w+a,abs(x));}
-      float dash(float s,float p,float f){float a=fwidth(s)/p*.7+.001;float m=fract(s/p);return smoothstep(0.,a,m)*(1.-smoothstep(f,f+a,m));}`,
+      float dash(float s,float p,float f){float a=fwidth(s)/p*.7+.001;float m=fract(s/p);return smoothstep(0.,a,m)*(1.-smoothstep(f,f+a,m));}` + RIP_GLSL + MUD_GLSL,
     rep: [['#include <map_fragment>', `
       float lat=vR.x, s=vR.y, nd=vR.z, hw=vR.w, st=floor(vQ.x+.5), al=abs(lat); vec3 wp=vFogW; vec2 uv=vec2(lat,s);
       vec4 n1=nz(wp.xz*.0113), n2=nz(wp.xz*.06), n3=nz(wp.xz*.37); float far=smoothstep(35.,230.,vFogDepth);
@@ -34,13 +34,13 @@ export function roadMaterial() {
         float gt=smoothstep(hw-1.2,hw+.1,al)*(st>2.5?1.:.7); c=mix(c,c*vec3(1.02,.94,.82),gt*.5); 
       } 
       vec3 grv=mix(texture2D(tS,wp.xz*.29).rgb,texture2D(tS,wp.zx*.071).rgb,.25+.5*far); float gg=dot(grv,vec3(.33)); grv=(st>9.5&&st<10.5?mix(vec3(gg),grv,.35)*vec3(1.5,1.42,1.32):grv*1.12)*(.72+.45*n3.r)*(.82+.36*n2.r);
-      if(!paved){ float rut=1.-smoothstep(.25,.75,abs(al-1.25+.25*(n2.r-.5))); c=grv*(st>11.5?vec3(.55,.5,.46):vec3(1.))*(1.-rut*.28); nm=(texture2D(tSN,wp.xz*.29).xyz*2.-1.)*vec3(1.3,1.3,1.); nm.x+=.5*(smoothstep(.2,.8,al)-smoothstep(1.7,2.3,al))*sign(lat)*(1.-far); rRgh=st>11.5?.55:.97; float ed=smoothstep(hw-1.4,hw+.6,al+n2.r*1.2-.6); c=mix(c,grv*vec3(.62,.72,.4),ed*.55); if(st>11.5){float pd=smoothstep(.52,.4,n2.r+.12*al*.3);rRgh=mix(rRgh,.06,pd);c*=1.-pd*.35;nm=mix(nm,vec3(0.,0.,1.),pd);} }
+      if(!paved){ float rut=1.-smoothstep(.25,.75,abs(al-1.25+.25*(n2.r-.5))); c=grv*(st>11.5?vec3(.55,.5,.46):vec3(1.))*(1.-rut*.28); nm=(texture2D(tSN,wp.xz*.29).xyz*2.-1.)*vec3(1.3,1.3,1.); nm.x+=.5*(smoothstep(.2,.8,al)-smoothstep(1.7,2.3,al))*sign(lat)*(1.-far); rRgh=st>11.5?.55:.97; float ed=smoothstep(hw-1.4,hw+.6,al+n2.r*1.2-.6); c=mix(c,grv*vec3(.62,.72,.4),ed*.55); if(st>11.5){ vec3 mc2; vec2 mg; float mr,mw; vec2 sd=vec2(dFdx(al),dFdy(al)); vec2 jx=dFdx(wp.xz),jy=dFdy(wp.xz); float dt=jx.x*jy.y-jx.y*jy.x; sd=abs(dt)>1e-9?vec2(sd.x*jy.y-sd.y*jx.y,sd.y*jx.x-sd.x*jy.x)/dt:vec2(0.); if(dot(sd,sd)>1.)sd=normalize(sd); mudAt(wp.xz,al,s,sd,n2.r+.036*al,normalize(vWN).y,far,mc2,mg,mr,mw); mc2*=clamp(.62+1.15*gg,.7,1.5); float k=1.-smoothstep(hw+.1,hw+1.1,al+n2.r*2.4-1.2)*.75; c=mix(c,mc2,k); nm=mix(nm,vec3(-mg*1.25,1.),k); rRgh=mix(rRgh,mr,k); mudW=mw*k; } }
       else { c=mix(c,grv,shoulder); rRgh=mix(rRgh,.97,shoulder); nm.xy*=mix(.55,1.4,shoulder); }
       nm.xy*=1.-.8*far;
       // snow cover
       float sn=clamp(uSnow*1.5-.35+(n2.r-.5)*.9+smoothstep(hw*.6,hw+1.,al)*.7*uSnow-.95*uSnow*(1.-smoothstep(.16,.42,abs(abs(al-hw*.42)-.78)+(n1.r-.5)*.3))*(.75+.5*n1.a),0.,1.)*step(.01,uSnow); c=mix(c,vec3(.78,.83,.92)*(.84+.3*n1.r*n2.r+.08*n3.r),sn*.9); nm.xy=mix(nm.xy,(n1.ra-.5)*.9*(1.-far),sn*.7); rRgh=mix(rRgh,.6,sn);
       // wetness: puddles fill low spots
-      float pud=smoothstep(.36,.62,n1.a*.55+n2.a*.45+.18*(uWet-.5))*(1.-shoulder)*(paved?1.:.7); float film=uWet*(1.-sn)*(vQ.y>2.5?0.:1.); float w=film*mix(.55,1.,pud); 
+      float pud=smoothstep(.36,.62,n1.a*.55+n2.a*.45+.18*(uWet-.5))*(1.-shoulder)*(paved?1.:.7); float film=uWet*(1.-sn)*(vQ.y>2.5?0.:1.); float w=film*mix(.55,1.,pud); if(st>11.5&&!paved){ w=max(w*.4,mudW); film*=.35; } 
       c*=mix(1.,.5,film*(1.-.35*mk)); nm.xy*=1.-w*.93; rRgh=mix(rRgh,mix(.3,.05,pud),film*(1.-shoulder*.6));
       if(uRain>.02){ vec2 g=wp.xz*3.2; vec2 id=floor(g); float t=fract(uTime*1.35+hash1(id)); vec2 q=fract(g)-.5+.25*(vec2(hash1(id+3.),hash1(id+9.))-.5); float rr=length(q); float rp=sin((rr-t*.5)*52.)*smoothstep(.09,.0,abs(rr-t*.5))*(1.-t); nm.xy+=normalize(q+1e-4)*rp*.5*uRain*pud*(1.-far); }
       rNrm=normalize(normalize(vWN)+vec3(nm.x,0.,nm.y)*.8); float ndv=max(0.,dot(normalize(cameraPosition-wp),normalize(mix(normalize(vWN),rNrm,.5)))); rRefl=clamp((.03+.97*pow(1.-ndv,4.))*w*1.15,0.,.92)*(1.-shoulder*.8);

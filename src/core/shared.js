@@ -6,8 +6,9 @@ export const G = {
   uFogCol: { value: new C3(0.6, 0.7, 0.8) }, uFogSun: { value: new C3(1, 0.8, 0.5) }, uFogP: { value: new THREE.Vector4(0.00025, 0.004, 0, 0) },
   uNight: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uMud: { value: new THREE.Color(.19, .145, .1) }, uRain: { value: 0 }, uWind: { value: 0.4 },
   uLampCol: { value: new C3(1.0, 0.72, 0.42) }, uNoise: { value: null }, uAmb: { value: new C3(1, 1, 1) },
-  uCarPos: { value: new V3() }, uLamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
+  uCarPos: { value: new V3() }, uCab: { value: [new THREE.Vector4(1e6, 1e6, 0, 1), new THREE.Vector4(.7, 0, 1, 0)] }, uRip: { value: null }, uRipC: { value: new THREE.Vector4(0, 0, 1 / 32, 0) }, uLamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
 };
+{ const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; G.uRip.value = t; Object.defineProperty(G, 'rip0', { value: t, enumerable: false }); }
 const SC = THREE.ShaderChunk;
 SC.fog_pars_vertex = `#ifdef USE_FOG
 varying float vFogDepth; varying vec3 vFogW;

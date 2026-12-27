@@ -36,5 +36,5 @@ export class World {
     this.terrain.update(cam.x, cam.z, this.view, this.warm ? 200 : 1); this.props.update(cam, dir, this.view, this.warm); this.warm = false;
     if ((this.vc = (this.vc || 0) + 1) % 10 === 0) { const R = this.cityR; for (const m of this.city.children) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) < R + s.radius * 2; } for (const m of this.roads.children) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) < 1300 * this.view + s.radius; } }
   }
-  dispose() { this.scene.traverse(o => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); this.sky.envRT.dispose(); this.sky._pm?.dispose(); this.sky.pmrem.dispose(); this.sky.sun.shadow.map?.dispose(); for (const t in this.props.trees) this.props.trees[t].far?.mesh.material.map.dispose(); }
+  dispose() { this.water?.userData.free?.(); this.scene.traverse(o => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); this.sky.envRT.dispose(); this.sky._pm?.dispose(); this.sky.pmrem.dispose(); this.sky.sun.shadow.map?.dispose(); for (const t in this.props.trees) this.props.trees[t].far?.mesh.material.map.dispose(); }
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G, patch, NOISE_GLSL, lerp, sstep, clamp, damp } from '../core/shared.js';
-import { TX } from '../core/textures.js';
+import { TX } from '../core/textures.js'; import { RIP_GLSL } from './wake.js';
 const C = (r, g, b) => new THREE.Color(r, g, b);
 // keyframes by sun elevation (sin): zenith, horizon, sun colour, sun intensity, ambient level, exposure
 const K = [
@@ -49,15 +49,32 @@ export class Sky {
     if (env) { this.envCam.update(this.gfx.r, this.envScene); const rt = this.pmrem.fromCubemap(this.envRT.texture, this._pm); this._pm = rt; this.scene.environment = rt.texture; } this.scene.environmentIntensity = amb * lerp(1.12, 1.7, night);
   }
 }
+/** depth of the water at every ground cell, so shallows, shores and fords look as deep as they are */
+function depthMap(L) {
+  const n = L.H.length ** .5 | 0, D = new Float32Array(n * n), H = new Uint16Array(n * n), half = L.half; for (let k = 0; k < D.length; k++) D[k] = L.water - L.H[k];
+  for (const e of L.edges) for (let i = 1; i < e.S.length; i++) { const a = e.S[i - 1], b = e.S[i]; if (a.k || b.k || Math.min(a.y, b.y) > L.water + .6) continue; for (let t = 0; t < 1; t += .25) { const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y = a.y + (b.y - a.y) * t, X = (x + half) / 8, Z = (z + half) / 8; for (let j = Math.floor(Z); j <= Z + 1; j++) for (let q = Math.floor(X); q <= X + 1; q++) if (q >= 0 && j >= 0 && q < n && j < n && Math.hypot(q - X, j - Z) * 8 < e.T.hw + 1.5) D[j * n + q] = L.water - y; } }
+  for (let k = 0; k < D.length; k++) H[k] = THREE.DataUtils.toHalfFloat(Math.max(-40, Math.min(40, D[k]))); const t = new THREE.DataTexture(H, n, n, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
 export function buildWater(def, L) {
-  const mat = patch(new THREE.MeshStandardMaterial({ color: new THREE.Color(...def.sea), roughness: .07, metalness: 0, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), 'water', {
-    uniforms: { tW: { value: TX.water }, tH: { value: null } }, vPars: 'attribute float aD; varying float vD;', vrep: [['#include <begin_vertex>', '#include <begin_vertex>\nvD=aD;']],
-    fPars: NOISE_GLSL + 'uniform sampler2D tW; uniform float uTime,uNight,uSnow; varying float vD; uniform vec3 uSunCol; float wF;',
-    rep: [['#include <map_fragment>', `vec2 p=vFogW.xz; float far=smoothstep(80.,1400.,vFogDepth); vec3 a=texture2D(tW,p*.021+uTime*vec2(.011,.006)).xyz+texture2D(tW,p*.053-uTime*vec2(.009,.016)).xyz+texture2D(tW,p*.0047+uTime*vec2(.0021,.001)).xyz*1.2-1.6; vec3 wn=normalize(vec3(a.x*mix(.5,.16,far),1.4,a.y*mix(.5,.16,far)));
-      float sh=smoothstep(0.,9.,vD); vec3 c=mix(diffuse*2.4+vec3(.02,.05,.045),diffuse*.55,sh); float fo=smoothstep(1.5,.0,vD+.55*sin(uTime*.7+nz(p*.02).r*9.)+.6*(nz(p*.09+uTime*.01).r-.5))*smoothstep(.35,.7,nz(p*.21+uTime*.013).b+.12); float cap=smoothstep(.74,.86,nz(p*.013+uTime*.004).a)*.12*(1.-far); wF=clamp(fo*.85+cap,0.,1.); diffuseColor.rgb=mix(c,vec3(.8,.86,.88),wF); diffuseColor.a=mix(smoothstep(-.1,2.6,vD)*.93+.06,1.,wF*.7);`],
-      ['#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(.07,.2,far),.8,wF);'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(wn,0.)).xyz);']] });
-  const n = 96, ext = 5400, g = new THREE.PlaneGeometry(ext * 1, ext * 1, n * 2, n * 2); g.rotateX(-Math.PI / 2); const P = g.attributes.position, D = new Float32Array(P.count); for (let i = 0; i < P.count; i++) D[i] = Math.abs(P.getX(i)) > 2660 || Math.abs(P.getZ(i)) > 2660 ? 20 : L.water - L.terrain(P.getX(i), P.getZ(i)); g.setAttribute('aD', new THREE.BufferAttribute(D, 1));
-  const grp = new THREE.Group(); const m = new THREE.Mesh(g, mat); m.position.y = L.water; m.receiveShadow = false; m.renderOrder = 2; grp.add(m);
-  const o = new THREE.PlaneGeometry(1, 1); o.rotateX(-Math.PI / 2); o.setAttribute('aD', new THREE.BufferAttribute(new Float32Array(4).fill(20), 1)); const F = 9000; for (const [x, z, sx, sz] of [[0, (ext + F) / 2, ext + 2 * F, F], [0, -(ext + F) / 2, ext + 2 * F, F], [(ext + F) / 2, 0, F, ext], [-(ext + F) / 2, 0, F, ext]]) { const q = new THREE.Mesh(o, mat); q.position.set(x, L.water, z); q.scale.set(sx, 1, sz); grp.add(q); q.renderOrder = 2; q.visible = !!def.openSea?.length ? true : true; }
+  const river = def.id === 'blackpine' ? 1 : 0, n = L.H.length ** .5 | 0, tH = depthMap(L);
+  const mat = patch(new THREE.MeshStandardMaterial({ color: new THREE.Color(...def.sea), roughness: .07, metalness: 0, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), 'water' + river, {
+    uniforms: { tW: { value: TX.water }, tH: { value: tH }, uHm: { value: new THREE.Vector3(L.half, 1 / (8 * n), .5 / n) } },
+    fPars: NOISE_GLSL + RIP_GLSL + 'uniform sampler2D tW,tH; uniform vec3 uHm; uniform float uTime,uNight,uSnow,uRain; uniform vec3 uSunCol; uniform vec4 uCab[2]; float wF; vec3 wN;',
+    rep: [['#include <map_fragment>', `vec2 p=vFogW.xz; float far=smoothstep(80.,1400.,vFogDepth); vec2 hu=(p+uHm.x)*uHm.y+uHm.z; float vD=(hu.x<0.||hu.y<0.||hu.x>1.||hu.y>1.)?20.:texture2D(tH,hu).r; if(vD<-.6) discard; { /* no river inside the cabin */ vec2 q=p-uCab[0].xy; float lx=abs(q.x*uCab[0].w-q.y*uCab[0].z), lz=q.x*uCab[0].z+q.y*uCab[0].w; if(lx<uCab[1].x&&lz>uCab[1].y&&lz<uCab[1].z) discard; }
+      float calm=${river ? 'smoothstep(-.1,2.5,vD)*.55+.22' : 'smoothstep(-.1,1.6,vD)*.6+.4'}; vec2 fl=${river ? 'vec2(.10,.02)' : 'vec2(0.)'}*uTime; vec3 a=texture2D(tW,(p-fl*6.)*.021+uTime*vec2(.011,.006)).xyz+texture2D(tW,(p-fl*9.)*.053-uTime*vec2(.009,.016)).xyz+texture2D(tW,p*.0047+uTime*vec2(.0021,.001)).xyz*1.2-1.6; vec2 g=a.xy*mix(.5,.16,far)*calm;
+      float near=1.-smoothstep(10.,45.,vFogDepth); if(near>0.){ vec2 q=(texture2D(tW,(p-fl*14.)*.23+uTime*vec2(.03,-.02)).xy-.5)+(texture2D(tW,p.yx*.41-uTime*vec2(.025,.04)).xy-.5); g+=q*.34*near*calm; }
+      float rk=uRipC.w>.01?ripK(p):0.; vec4 R=vec4(0.); if(rk>0.){ R=rip(p)*rk; g-=ripN(p,.14)*rk*1.35; }
+      if(uRain>.02&&near>0.){ vec2 c=p*2.6,id=floor(c); float t=fract(uTime*1.35+hash1(id)); vec2 q=fract(c)-.5+.25*(vec2(hash1(id+3.),hash1(id+9.))-.5); float rr=length(q); g+=normalize(q+1e-4)*sin((rr-t*.5)*52.)*smoothstep(.09,.0,abs(rr-t*.5))*(1.-t)*.5*uRain*near; }
+      wN=normalize(vec3(g.x,1.4,g.y)); vec3 V=normalize(cameraPosition-vFogW); float ndv=max(dot(V,normalize(mix(vec3(0.,1.,0.),wN,.7))),.02);
+      float dp=max(vD+R.r*.6,0.); float path=dp*(1.+min(1./ndv,4.)*.6); float sh=smoothstep(0.,9.,vD); vec3 c=mix(${river ? 'vec3(.055,.075,.05)' : 'diffuse*1.15+vec3(.02,.045,.04)'},diffuse*.55,sh);
+      float A=1.-exp(-path*${river ? '.62' : '.42'}); float silt=clamp(R.a*1.1,0.,1.)*(1.-exp(-dp*5.)); c=mix(c,vec3(.16,.115,.07),silt*.8); A=max(A,silt*.75);
+      float fr=.02+.98*pow(1.-ndv,5.);
+      float fo=(1.-smoothstep(.0,.6,abs(vD-.12+.22*sin(uTime*.7+nz(p*.02).r*9.)+.35*(nz(p*.09+uTime*.01).r-.5))))*smoothstep(.35,.7,nz(p*.21+uTime*.013).b+.12)*${river ? '.10' : '1.'}; float cap=smoothstep(.74,.86,nz(p*.013+uTime*.004).a)*.12*(1.-far)${river ? '*0.' : ''};
+      float bub=nz(p*.55+uTime*vec2(.01,-.012)).b*.55+nz(p*1.35-uTime*.02).b*.45; float wk=smoothstep(.62,.98,R.b*.85+bub*.62)*smoothstep(.03,.25,R.b); /* foam from the wheels: a lace of bubbles, not a white sheet */
+      wF=clamp(fo*.8*(.15+.85*smoothstep(.44,.60,bub))+cap+wk*.8,0.,1.); float al=clamp(A+(1.-A)*fr,.03,1.)*smoothstep(-.06,.05,vD+R.r); diffuseColor.rgb=mix(c*A/max(al,.05),vec3(.8,.86,.88),wF); diffuseColor.a=mix(al,1.,wF*.8);`],
+      ['#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(.05,.2,far),.8,wF);'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(wN,0.)).xyz);']] });
+  const ext = 5400, g = new THREE.PlaneGeometry(ext, ext, 24, 24); g.rotateX(-Math.PI / 2);
+  const grp = new THREE.Group(); const m = new THREE.Mesh(g, mat); m.position.y = L.water; m.receiveShadow = false; m.renderOrder = 2; grp.add(m); grp.userData.free = () => { tH.dispose(); mat.dispose(); };
+  const o = new THREE.PlaneGeometry(1, 1); o.rotateX(-Math.PI / 2); const F = 9000; for (const [x, z, sx, sz] of [[0, (ext + F) / 2, ext + 2 * F, F], [0, -(ext + F) / 2, ext + 2 * F, F], [(ext + F) / 2, 0, F, ext], [-(ext + F) / 2, 0, F, ext]]) { const q = new THREE.Mesh(o, mat); q.position.set(x, L.water, z); q.scale.set(sx, 1, sz); grp.add(q); q.renderOrder = 2; }
   return grp;
 }

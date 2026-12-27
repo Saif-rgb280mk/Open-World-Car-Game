@@ -18,7 +18,7 @@ const SEG = 6;
 export class Layout {
   constructor(def) {
     setSize(def.size || 28); this.half = HALF; this.def = def; this.nodes = []; this.byName = {}; this.edges = []; this.grids = []; this.paths = []; this.flats = def.flats || [];
-    this.water = def.water ?? 0;
+    this.water = def.water ?? 0; this.dry = !!def.dry;
   }
   node(name, x, z, o = {}) { const n = { id: this.nodes.length, name, x, z, y: null, edges: [], ...o }; this.nodes.push(n); if (name) this.byName[name] = n; return n; }
   base(x, z) { return this.def.base(x, z); }
@@ -91,6 +91,7 @@ export class Layout {
     h = up.map((u, i) => (u + lo[i]) / 2);
     // pin junction heights, then clamp into the grade cone around every pin
     const pins = []; ranges.forEach(([a, b, na, nb]) => { if (na && !pins.some(q => q.i === a)) pins.push({ i: a, n: na }); if (nb && !pins.some(q => q.i === b)) pins.push({ i: b, n: nb }); });
+    if (p.o.ford) { /* a ford goes through the river, not over it on a bank: the bed is fixed and the road slopes down to it on both sides */ for (let i = 1; i < n - 1; i++) { const near = q => q >= 0 && q < n && this.h0(all[q].x, all[q].z) < this.water + .25; if ((near(i) || near(i - 1) || near(i + 1)) && !pins.some(q => q.i === i)) pins.push({ i, n: { y: this.water - .34 - .1 * Math.sin(i * .9), bed: 1 } }); } }
     pins.sort((a, b) => a.i - b.i); const free = pins.filter(q => q.n.y == null); for (const q of free) { let y = h[q.i], u = 1e9, l = -1e9; for (const o of pins) if (o.n.y != null) { u = Math.min(u, o.n.y + g * 0.9 * SEG * Math.abs(o.i - q.i)); l = Math.max(l, o.n.y - g * 0.9 * SEG * Math.abs(o.i - q.i)); } q.n.y = l > u ? (l + u) / 2 : clamp(y, l, u); }
     if (pins.length) { const nr = i => { let a = null, b = null; for (const q of pins) { if (q.i <= i) a = q; if (q.i >= i) { b = q; break; } } return [a, b]; };
       for (let i = 0; i < n; i++) { const [a, b] = nr(i), f = 2.5; const cone = q => g * SEG * Math.max(0, Math.abs(i - q.i) - f); let u = 1e9, l = -1e9; if (a) { u = Math.min(u, a.n.y + cone(a)); l = Math.max(l, a.n.y - cone(a)); } if (b) { u = Math.min(u, b.n.y + cone(b)); l = Math.max(l, b.n.y - cone(b)); }
@@ -151,12 +152,14 @@ export class Layout {
   get edge() { return HALF - 60; }
   block(x, z) { const c = this.blockHash.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (c) for (const b of c) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return b; return null; }
   /** ground query for physics. o: {h, surf, road} */
+  /** how soft the mud is here, 0 firm to 1 a filled puddle. The same noise and the same formula as the road and ground pictures, so a puddle that is seen is a puddle that splashes */
+  mud(x, z, al = 0) { return 1 - sstep(.40, .56, (128 + 210 * fbm(x * .24, z * .24, 4, 4)) / 255 + .036 * al); }
   ground(x, z, yRef, o) {
     const r = this._r || (this._r = {}); this.road(x, z, yRef, r, 4); const t = this.terrain(x, z); let h = t, sf = -1; o.road = null; o.bridge = 0;
     if (r.seg) { const y = r.seg.k === 2 ? r.y : r.top; if (r.seg.k === 2 && r.d < 2.8 || r.d < .3 && y > t - .25 || y > t) { h = y; sf = r.d < 0.15 ? (r.seg.e.T.surf || 0) : 1; if (r.seg.e.city && r.d > 0) sf = 0; } o.road = r.seg; o.lat = r.lat; o.along = r.along; o.d = r.d; o.bridge = r.seg.k; }
     if (this.blocks.length) { const b = this.block(x, z); if (b && yRef < b.y + 3.2 && !(o.bridge && h > b.y + 2)) { h = b.y + 0.15; sf = SURF.walk; } }
     if (sf < 0) { if (t > yRef + 3) { const q = this.road(x, z, yRef, this._r2 || (this._r2 = {}), 4.5); if (q.seg && q.seg.k === 2) h = q.y; /* between a tunnel's wall and the rock. Anywhere else a hill is a hill */ } sf = this.surfAt(x, z, t); if (h < this.water - 0.05 && h > this.water - 3) sf = SURF.water; }
-    o.h = h; o.surf = sf; return o;
+    o.h = h; o.surf = sf; /* depth of the water over the ground here */ o.wd = this.dry || o.bridge === 2 || h >= this.water ? 0 : this.water - h; o.md = sf === SURF.mud && !o.wd ? this.mud(x, z, r.seg && r.d < .3 ? Math.abs(r.lat) : 1.5) : 0; return o;
   }
   /** crawlable boulders and earth ramps: shared by physics (here) and drawing (props) */
   addRock(o) { this.rocks = this.rocks || new Map(); const R = o.L ? Math.hypot(o.L, o.W) / 2 + .5 : o.r; for (let i = Math.floor((o.x - R) / 6); i <= Math.floor((o.x + R) / 6); i++) for (let j = Math.floor((o.z - R) / 6); j <= Math.floor((o.z + R) / 6); j++) { const k = i * 8192 + j, b = this.rocks.get(k); b ? b.push(o) : this.rocks.set(k, [o]); } return o; }

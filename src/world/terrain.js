@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G, patch, NOISE_GLSL, sstep, clamp, fbm } from '../core/shared.js';
-import { TX } from '../core/textures.js';
+import { TX } from '../core/textures.js'; import { RIP_GLSL, MUD_GLSL } from './wake.js';
 import { CS, NC, CELL, HALF, N, SURF } from './layout.js';
 /** mean brightness of each map's rock photo, as shader text */
 export const rockL = id => ({ shinkawa: '.221', redmesa: '.228', solara: '.39', ironspine: '.39' })[id] || '.294';
@@ -10,7 +10,7 @@ export class Terrain {
     this.mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), 'terrain', {
       uniforms: { tG: { value: TX.grass }, tGN: { value: TX.grassN }, tG2: { value: TX.grass2 }, tR: { value: TX.rock }, tRN: { value: TX.rockN }, tS: { value: TX.sand }, tD: { value: TX.dirt }, tDN: { value: TX.dirtN }, tSW: { value: TX.snow } },
       vPars: 'attribute vec4 aSp; varying vec4 vSp; varying vec3 vWN;', vrep: [['#include <begin_vertex>', '#include <begin_vertex>\nvSp=aSp; vWN=normal;']],
-      fPars: NOISE_GLSL + 'varying vec4 vSp; varying vec3 vWN; uniform sampler2D tG,tGN,tG2,tR,tRN,tS,tD,tDN,tSW; uniform float uWet,uSnow,uTime; float tRgh; vec3 tNrm;',
+      fPars: NOISE_GLSL + 'varying vec4 vSp; varying vec3 vWN; uniform sampler2D tG,tGN,tG2,tR,tRN,tS,tD,tDN,tSW; uniform float uWet,uSnow,uTime; float tRgh,bogR=0.,bogK=0.; vec3 tNrm;' + RIP_GLSL + MUD_GLSL,
       rep: [['#include <map_fragment>', `
         vec3 wp=vFogW; vec3 wn=normalize(vWN); vec4 n1=nz(wp.xz*.0021), n2=nz(wp.xz*.031), n3=nz(wp.xz*.0093+.37); float far=smoothstep(45.,320.,vFogDepth), mid=smoothstep(14.,90.,vFogDepth);
         vec2 w2=vec2(wp.x*.8-wp.z*.6,wp.x*.6+wp.z*.8);
@@ -48,7 +48,8 @@ export class Terrain {
         float us=clamp(uSnow*1.4-(1.-wn.y)*1.6+e,0.,1.); wN=max(wN,us*(1.-wR*.6)); vec3 sw=vec3(.8); if(wN>.002)sw=mix(texture2D(tSW,wp.xz*.13).rgb,texture2D(tSW,w2*.029).rgb,.3+.5*mid); c=mix(c,sw*vec3(.92,.95,1.)*(.86+.18*n2.r),wN);
         vec3 nm=mix(texture2D(tGN,wp.xz*.235).xyz,texture2D(tDN,wp.xz*.26).xyz,max(wS*.6,wD))*2.-1.; nm.xy*=(1.-mid*.8)*(1.-wS*.5); vec3 sn=vec3((sw.r-.8)*.8,0.,(sw.b-.86)*.8);
         vec3 pn=mix(vec3(nm.x,0.,nm.y)*.95,rn*1.15,wR); pn=mix(pn,sn,wN); tNrm=normalize(wn+pn); { /* soft shade in hollows, light on ridges, from the same relief */ float cv=dot(pn,vec3(.35,.2,.3)); c*=mix(1.,1.+cv*.18,wR); } 
-        c*=mix(1.,.6,uWet*(1.-wN)); tRgh=mix(mix(.96,.93,wR),.5,uWet*(.4+.6*wD)); tRgh=mix(tRgh,.6,wN);
+        float bog=smoothstep(.68,.80,vSp.z+(n3.r-.5)*.06)*wD*(1.-wR)*(1.-wN); if(bog>.01){ vec3 mc; vec2 mg; float mr,mw; mudAt(wp.xz,-1.,0.,vec2(0.),nz(wp.xz*.06).r+.054,wn.y,mid,mc,mg,mr,mw); c=mix(c,mc,bog); pn=mix(pn,vec3(-mg.x,0.,-mg.y),bog); tNrm=normalize(wn+pn); bogR=mr; bogK=bog; }
+        c*=mix(1.,.6,uWet*(1.-wN)); tRgh=mix(mix(.96,.93,wR),.5,uWet*(.4+.6*wD)); tRgh=mix(tRgh,.6,wN); tRgh=mix(tRgh,min(tRgh,bogR),bogK);
         c*=.76+.24*smoothstep(-.1,.45,n2.g+.2); diffuseColor.rgb=c;`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor=tRgh;'], ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float dry=mix(.3,1.,clamp(uWet+smoothstep(.75,.6,tRgh),0.,1.)); material.specularColor*=dry; material.specularColorBlended*=dry; material.specularF90=dry*.8; }'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(tNrm,0.)).xyz);']] });
     this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02', ironspine: '.06' })[def.id], ROCKL: rockL(def.id) }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1; if (def.offroad) this.mat.defines.CRAG = 1;
