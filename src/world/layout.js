@@ -21,6 +21,7 @@ export const RT = { // hw half width, lanes per direction, speed limit (m/s), st
   /* the endless straight road, drawn by strip.js */ strip: { hw: 12.4, race: 10.4, lanes: 0, v: 90, st: 9, grade: .05 },
   // winter roads. bank: height of the ploughed snow along both sides
   plowed: { hw: 5.4, lanes: 1, v: 18, st: 4, grade: .08, bank: .62, ba: 14, ta: 30, sm: 80 }, snowroad: { hw: 5, lanes: 1, v: 13, st: 13, surf: 10, grade: .1, bank: .7, ba: 24, ta: 40, sm: 60 }, snowpass: { hw: 5.2, lanes: 1, v: 11, st: 13, surf: 10, grade: .115, rail: 1, bank: .55, ba: 24, ta: 34, sm: 60 },
+  /* the way up a climbing hill: packed by the cars before you, as steep as the hill itself */ snowclimb: { hw: 5, lanes: 0, v: 3, st: 14, surf: 10, grade: 1.3, bank: .2, ba: 90, ta: 900, sm: 3, vc: .032 },
   snowtrail: { hw: 4.2, lanes: 0, v: 7, st: 14, surf: 10, grade: .27, bank: .3, ba: 60, ta: 200, sm: 22 }, iceroad: { hw: 7, lanes: 0, v: 8, st: 15, surf: 12, grade: .1, ba: 60, ta: 200, sm: 20 },
 };
 const SEG = 6;
@@ -108,7 +109,7 @@ export class Layout {
       for (const q of pins) h[q.i] = q.n.y; }
     for (let it = 0; it < 6; it++) for (let i = 1; i < n - 1; i++) if (!pins.some(q => q.i === i)) h[i] = (h[i - 1] + h[i] * 2 + h[i + 1]) / 4;
     { // vertical curves: no crest or dip sharper than a real road engineer would allow for this surface
-      const pin = new Uint8Array(n); for (const q of pins) pin[q.i] = 1; const lim = (T.surf ? .0075 : .0032) * SG * SG; for (let it = 0; it < 900; it++) { let mx = 0; for (let j = 1; j < n - 1; j++) { const i = it & 1 ? n - 1 - j : j, c = h[i - 1] - 2 * h[i] + h[i + 1], e = c > lim ? c - lim : c < -lim ? c + lim : 0; if (!e) continue; mx = Math.max(mx, Math.abs(e)); const a = pin[i] ? 0 : 1, b = pin[i - 1] || i === 1 ? 0 : 1, d = pin[i + 1] || i === n - 2 ? 0 : 1, w = 4 * a + b + d; if (!w) continue; const q = e / w; if (a) h[i] += 2 * q; if (b) h[i - 1] -= q; if (d) h[i + 1] -= q; } if (mx < .004) break; } }
+      const pin = new Uint8Array(n); for (const q of pins) pin[q.i] = 1; const lim = (T.vc || (T.surf ? .0075 : .0032)) * SG * SG; for (let it = 0; it < 900; it++) { let mx = 0; for (let j = 1; j < n - 1; j++) { const i = it & 1 ? n - 1 - j : j, c = h[i - 1] - 2 * h[i] + h[i + 1], e = c > lim ? c - lim : c < -lim ? c + lim : 0; if (!e) continue; mx = Math.max(mx, Math.abs(e)); const a = pin[i] ? 0 : 1, b = pin[i - 1] || i === 1 ? 0 : 1, d = pin[i + 1] || i === n - 2 ? 0 : 1, w = 4 * a + b + d; if (!w) continue; const q = e / w; if (a) h[i] += 2 * q; if (b) h[i - 1] -= q; if (d) h[i + 1] -= q; } if (mx < .004) break; } }
     if (dry) return h;
     const kind = new Uint8Array(n); const bt = p.o.bridgeAt ?? T.ba ?? 9, tt = p.o.tunnelAt ?? T.ta ?? 17;
     for (let i = 0; i < n; i++) { const b = this.h0(all[i].x, all[i].z); if (!p.o.ford && (h[i] - b > bt || (b < this.water + 0.5 && h[i] > this.water + 2.5) || (p.o.elev && h[i] - b > 4.5))) kind[i] = 1; else if (!p.o.noTunnel && b - h[i] > tt) kind[i] = 2; }
@@ -208,7 +209,7 @@ export class Layout {
   }
   /** Build smooth drivable polyline for a list of node names/objects */
   /** the line of an event: rock climbs stay on the trails */
-  line(e, closed) { return this.polyline(e.p, closed, e.t === 'crawl' ? q => q.type === 'trail' : undefined); }
+  line(e, closed) { return this.polyline(e.p, closed, e.t === 'crawl' ? q => q.type === 'trail' || q.type === 'snowclimb' : undefined); }
   polyline(list, closed, filter) {
     const ns = list.map(n => typeof n === 'string' ? this.byName[n] : n); const P = []; if (closed) ns.push(ns[0]);
     for (let i = 0; i < ns.length - 1; i++) { const r = this.route(ns[i], ns[i + 1], filter) || this.route(ns[i], ns[i + 1]); if (!r) { console.warn('no route', list[i], list[i + 1]); continue; } for (const { e, rev } of r) { const S = rev ? [...e.S].reverse() : e.S; S.forEach((s, k) => { if (k === 0 && P.length) return; P.push({ x: s.x, y: s.y, z: s.z, hw: e.T.race || e.T.hw, k: s.k, surf: e.T.surf || 0, city: !!e.city }); }); } }

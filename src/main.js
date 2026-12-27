@@ -70,10 +70,10 @@ export class Game {
   // ─── input actions ───
   /** rock map: hand-picked gears and a crawl speed beside the drive selector */
   get rocky() { return !!this.world?.def.offroad; }
-  /** drive selector (2H to 4LLc), gears and crawl speed */
+  /** drive selector (2H to 4LLcc), gears and crawl speed */
   crawl(a) {
     const v = this.pv, S = this.save.d.set, k = S.unit === 'mph' ? .44704 : 1 / 3.6, top = Math.floor(v.car.vmax / 3.6 / k / 10) * 10, step = n => n < 15 ? 1 : n < 50 ? 5 : 10, set = n => { S.ccv = clamp(Math.round(n), 1, top); v.cc = S.ccv * k; }, now = v.speed / k > 6 ? v.speed / k : S.ccv && S.ccv <= 15 ? S.ccv : 4;
-    if (a === 'rgUp' || a === 'rgDn') { if (!v.hasRange) return this.hud.note('This car has no drive selector'); const i = RANGES.indexOf(v.range || '4H'), r = RANGES[clamp(i + (a === 'rgUp' ? 1 : -1), 0, 4)]; if (r === RANGES[i]) return; if (r.startsWith('4L') && !v.low && v.kmh > 40) return this.hud.note('Slow down below ' + (S.unit === 'mph' ? '25 mph' : '40 km/h') + ' for low gears'); v.setRange(r); this.rgBy = 'me'; }
+    if (a === 'rgUp' || a === 'rgDn') { if (!v.hasRange) return this.hud.note('This car has no drive selector'); const i = RANGES.indexOf(v.range || '4H'), r = RANGES[clamp(i + (a === 'rgUp' ? 1 : -1), 0, RANGES.length - 1)]; if (r === RANGES[i]) return; if (r.startsWith('4L') && !v.low && v.kmh > 40) return this.hud.note('Slow down below ' + (S.unit === 'mph' ? '25 mph' : '40 km/h') + ' for low gears'); v.setRange(r); this.rgBy = 'me'; }
     else if (a === 'cc') { if (v.cc) { v.cc = 0; this.hud.note('Speed hold off'); } else { set(now); this.hud.note('Holding ' + S.ccv + (S.unit === 'mph' ? ' mph' : ' km/h') + '. You steer'); } }
     else if (a === 'ccUp' || a === 'ccDn') { if (!v.cc) set(now); else { const n = S.ccv, d = a === 'ccUp' ? step(n) : -step(n - 1); set(Math.abs(d) > 1 ? Math.round((n + d) / Math.abs(d)) * Math.abs(d) : n + d); } }
     else { if (!v.manual) this.action('gear'); this.input.o[a === 'gUp' ? 'up' : 'dn'] = 1; }

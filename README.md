@@ -34,11 +34,11 @@ The road mesh and the physics share one height function: `Layout.ground()` with 
 
 `car.html` and `glb.html` are development viewers. `glb.html` can also show reference models from `public/dev`, which are not in this repository.
 
-Climb test: `node tools/testcrawl.mjs "<cars>" "[event name]" [drive mode]` drives the rock trails and reports time, back-offs and resets.
+Climb test: `node tools/testcrawl.mjs "<cars>" "[event name]" [drive mode] [map]` drives the rock trails and reports time, back-offs and resets.
 
 ## Off-road driving
 
-Skarnfell is the snow map: packed snow, deep powder and lake ice are separate surfaces (`src/sim/vehicle.js`, ids 10 to 12), and every off-road car gets winter tyres there. Snow tests: `node tools/testsnow.mjs [cars]`. Snow drawing and tyre tracks: `src/world/snow.js`.
+Skarnfell is the snow map: packed snow, deep powder and lake ice are separate surfaces (`src/sim/vehicle.js`, ids 10 to 12), and every off-road car gets winter tyres there. Snow tests: `node tools/testsnow.mjs [cars]`. Snow drawing and tyre tracks: `src/world/snow.js`. The eight climbing hills (Level 1 to 8) and four wild mountains are the `LV` table in `src/world/maps.js`; their signs are in `src/world/levels.js`.
 
 The first screen offers Continue, New game, Load game and Play offline. Save slots are in `src/game/saves.js`; the offline copy is `src/core/offline.js` with `public/sw.js`, and the build writes its file list. Upgrades are free.
 
@@ -54,17 +54,18 @@ The four wheel drive cars have a drive selector, top left, or `N` and `J` on a k
 
 | Mode | Drive front/rear | Gearing | Centre | Off the gas on a steep hill |
 | --- | --- | --- | --- | --- |
-| 2H | 0/100 | high | open | runs away, use the brake |
-| 4H | 50/50 | high | open | runs away, use the brake |
-| 4HLc | 50/50 | high | locked | slightly held back; stays put once stopped |
+| 2H | 0/100 | high | open | runs away; slides from about 14° of packed snow even with the brake on |
+| 4H | 50/50 | high | open | runs away; slides from about 18° of packed snow even with the brake on |
+| 4HLc | 50/50 | high | locked | slightly held back; slides from about 28° of packed snow |
 | 4LL (up to 30 km/h) | 50/50 | low, x2.72 | open | slows to a stop and holds |
-| 4LLc (up to 18 km/h) | 50/50 | low, x2.72 | locked, axles too | slows hardest and holds |
+| 4LLc (up to 18 km/h) | 50/50 | low, x2.72 | locked, axles too | slows hard and holds; slips above about 42° of packed snow |
+| 4LLcc (up to 12 km/h) | 50/50 | crawler, x3.94 | locked, axles too | most grip and brakes; holds and climbs past 50° of packed snow |
 
 The numbers are in `RANGE` in `src/sim/vehicle.js`. Low gears can only be picked below 40 km/h. The car never changes mode by itself. On a hill the brake holds the car; tap it twice to reverse.
 
 Every car can also shift by hand and hold a chosen speed (two rows, top left). Those rows and the mini map can be switched in Settings, Driving.
 
-Hill tests: `node tools/testhill.mjs [cars] [surface] [degrees]` on perfect slopes, `node tools/testhold.mjs [cars] [modes]` on the rock map.
+Hill tests: `node tools/testhill.mjs [cars] [surface] [degrees]` on perfect slopes, `node tools/testhold.mjs [cars] [modes]` on the rock map, `node tools/testslide.mjs [cars] [modes]` for the steepest hill each mode holds with the brake down.
 
 ## Performance readout
 

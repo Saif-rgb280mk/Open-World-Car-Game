@@ -7,7 +7,7 @@ import { buildRoads } from './roads.js';
 import { Sky, buildWater } from './sky.js';
 import { buildCity, cityDetail, buildLandmarks, structMaterial, signAtlas } from './city.js';
 import { Props } from './props.js';
-import { LOOP } from '../core/shared.js'; import { buildStrip, plant, repeat, WRAP } from './strip.js'; import { Colliders } from './collide.js'; import { buildCircuit, lights, plan } from './circuit.js';
+import { LOOP } from '../core/shared.js'; import { buildLevels } from './levels.js'; import { buildStrip, plant, repeat, WRAP } from './strip.js'; import { Colliders } from './collide.js'; import { buildCircuit, lights, plan } from './circuit.js';
 const tick = () => new Promise(r => setTimeout(r, 0));
 export class World {
   constructor(gfx, def) { this.gfx = gfx; this.def = def; this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0xffffff, 1, 2); this.view = 1; }
@@ -17,7 +17,7 @@ export class World {
     await S(.2, 'Loading ground and foliage'); await loadBiome(def); await S(.3, 'Shaping land'); this.col = new Colliders(); if (!TX.signs) TX.signs = signAtlas(); gfx.structMat = gfx.structMat || structMaterial();
     this.terrain = new Terrain(L, def); scene.add(this.terrain.group); scene.add(this.backdrop());
     await S(.45, 'Laying asphalt'); this.roads = buildRoads(L, this.col, gfx.structMat); scene.add(this.roads);
-    await S(.6, 'Planting trees'); this.props = new Props(L, def, gfx, this.col); this.props.terrain = this.terrain; this.sky = new Sky(scene, gfx, def); if (L.track) { await S(.65, 'Building the circuit'); this.circuit = buildCircuit(L, this.col, gfx.structMat, this.props); scene.add(this.circuit); } if (def.wrap) { this.strip = buildStrip(L, this.col, gfx.structMat); scene.add(this.strip); plant(L, this.props); }
+    await S(.6, 'Planting trees'); this.props = new Props(L, def, gfx, this.col); this.props.terrain = this.terrain; this.sky = new Sky(scene, gfx, def); if (L.track) { await S(.65, 'Building the circuit'); this.circuit = buildCircuit(L, this.col, gfx.structMat, this.props); scene.add(this.circuit); } if (def.wrap) { this.strip = buildStrip(L, this.col, gfx.structMat); scene.add(this.strip); plant(L, this.props); } if (def.climbs) { this.levels = buildLevels(L, this.col, gfx.structMat); scene.add(this.levels); }
     await S(.7, 'Raising buildings'); this.city = buildCity(L, def, gfx.structMat, this.col, this.props); scene.add(this.city); this.land = buildLandmarks(L, def, gfx.structMat, this.col); scene.add(this.land);
     await S(.85, 'Dressing the roadside'); this.props.scatter(); this.props.crawl(); if (def.wrap) repeat(this.props.fields); this.props.finish(); scene.add(this.props.group);
     if (!def.dry) { this.water = buildWater(def, L); scene.add(this.water); }
@@ -40,5 +40,5 @@ export class World {
   shift(d) { this.terrain.shift(d); this.props.shift(d); G.uCs.value.y = (G.uCs.value.y - d * G.uCs.value.z) % 1000; this.sky.moved = 1; }
   /** start lights of a race track */
   lights(n) { lights(this.circuit, n); }
-  dispose() { this.water?.userData.free?.(); this.scene.traverse(o => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); this.sky.clouds.dispose(); for (const s of this.sky.sets) s.rt.dispose(); this.sky.sun.shadow.map?.dispose(); for (const t in this.props.trees) this.props.trees[t].far?.mesh.material.map.dispose(); }
+  dispose() { for (const o of this.levels?.userData.own || []) o.dispose(); this.water?.userData.free?.(); this.scene.traverse(o => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); this.sky.clouds.dispose(); for (const s of this.sky.sets) s.rt.dispose(); this.sky.sun.shadow.map?.dispose(); for (const t in this.props.trees) this.props.trees[t].far?.mesh.material.map.dispose(); }
 }
