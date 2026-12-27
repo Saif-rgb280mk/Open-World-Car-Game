@@ -1,7 +1,7 @@
 // Draws the Grand Prix circuit and builds its barriers, stands, pits and lights. What lies where comes from track.js.
 import * as THREE from 'three';
 import { G, patch, NOISE_GLSL, RING_GLSL, clamp, lerp, sstep, rng } from '../core/shared.js';
-import { TX, cv, ctex } from '../core/textures.js'; import { Geo, joinMeshes } from '../core/geo.js';
+import { TX, cv, ctex, ani } from '../core/textures.js'; import { Geo, joinMeshes } from '../core/geo.js';
 import { TW, PIT, SURF_GLSL, kerbY } from './track.js'; import { raceLine } from '../sim/driver.js';
 const STEEL = [.60, .62, .64], CON = [.62, .61, .58], MET = [0, 6, 0, 0], PLAIN = [0, 7, 0, 0];
 /** stands: [distance along the lap of the middle, side (1 right), lateral distance of the front, length, rows, bend it belongs to] */
@@ -73,7 +73,7 @@ function pictures() {
   const a = cv(2048, 512), x = a.getContext('2d'); BRANDS.forEach(([t, b, f], i) => { const X = (i % 4) * 512, Y = (i >> 2) * 128; x.fillStyle = b; x.fillRect(X, Y, 512, 128); x.fillStyle = f; x.font = 'italic 700 84px ' + F; x.textAlign = 'center'; x.textBaseline = 'middle'; const w = x.measureText(t).width; x.save(); x.translate(X + 256, Y + 68); x.scale(Math.min(1.15, 440 / w), 1); x.fillText(t, 0, 0); x.restore(); });
   /* third row: distance boards and corner numbers */ ['150', '100', '50', 'DRS', 'PIT', 'BOX'].forEach((t, i) => { const X = i * 256; x.fillStyle = i < 3 ? '#f4f3ee' : i === 3 ? '#0c0d10' : '#12305c'; x.fillRect(X, 256, 256, 128); x.fillStyle = i < 3 ? '#0c0d10' : '#f4f3ee'; if (i < 3) { x.fillStyle = '#c01812'; x.fillRect(X, 256, 256, 12); x.fillRect(X, 372, 256, 12); x.fillStyle = '#0c0d10'; } x.font = '700 104px ' + F; x.fillText(t, X + 128, 324); });
   x.fillStyle = '#0c0d10'; x.fillRect(0, 384, 2048, 128); x.fillStyle = '#f4f3ee'; x.font = 'italic 700 92px ' + F; x.fillText('MONTEVERRO  GRAND PRIX', 700, 452); for (let i = 0; i < 26; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? '#f4f3ee' : '#0c0d10'; x.fillRect(1400 + i * 32, 384 + j * 32, 32, 32); }
-  const ads = ctex(a); ads.anisotropy = 8;
+  const ads = ctex(a); ads.anisotropy = ani(8);
   // spectators: four rows of sixteen, each a little different, shaded from above
   const p = cv(2048, 512), c = p.getContext('2d'), r = rng(77); const SH = ['#8f1d18', '#b9b6ad', '#1f3a5f', '#d8d5cc', '#3b3e42', '#c79a2a', '#5f6b52', '#a34a24', '#6e8fa6', '#22252a', '#e3e0d6', '#7a2438'], SK = ['#c99a78', '#8a5c3e', '#e0b592', '#5a3a28', '#b47d59'], HA = ['#1c1512', '#3a2618', '#6b4a2a', '#8f8a82', '#b08a4e'];
   for (let j = 0; j < 4; j++) for (let i = 0; i < 16; i++) { if (r() < .10) continue; const X = i * 128 + 64 + (r() - .5) * 22, Y = j * 128 + 128, h = 104 + r() * 20, w = 74 + r() * 18, s = SH[r() * SH.length | 0], k = SK[r() * SK.length | 0], up = r() < .16; const g = c.createLinearGradient(0, Y - h + 34, 0, Y); g.addColorStop(0, s); g.addColorStop(1, '#0b0c0e'); c.fillStyle = g; c.beginPath(); c.moveTo(X - w / 2, Y); c.bezierCurveTo(X - w / 2, Y - h * .55, X - w * .42, Y - h + 40, X - 10, Y - h + 36); c.lineTo(X + 10, Y - h + 36); c.bezierCurveTo(X + w * .42, Y - h + 40, X + w / 2, Y - h * .55, X + w / 2, Y); c.fill();

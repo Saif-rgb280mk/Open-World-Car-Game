@@ -1,8 +1,9 @@
 // Procedurally generated tileable PBR textures (all original).
 import * as THREE from 'three';
+import { HANDHELD } from './display.js';
 import { noise, fbm, ridge, rng, clamp, lerp, sstep, LOOP } from './shared.js';
 /** anisotropic filtering keeps road and wall textures sharp at a shallow angle; clamped to what the GPU supports */
-let MAXA = 1; export const setAniso = n => { MAXA = n; }; const ani = n => Math.min(MAXA, n);
+let MAXA = 1; export const setAniso = n => { MAXA = n; }; /** a computer always gets the most the graphics chip offers, so road lines stay sharp far away; a phone gets what each texture asks for */ export const ani = n => HANDHELD ? Math.min(MAXA, n) : MAXA; export const maxAni = () => MAXA;
 const wrap = (t, srgb, an = 8) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = ani(Math.max(an, 8)); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
 function make(n, fn, srgb, an) { const d = new Uint8Array(n * n * 4), o = [0, 0, 0, 255]; for (let y = 0, k = 0; y < n; y++) for (let x = 0; x < n; x++, k += 4) { o[3] = 255; fn(x / n, y / n, o, x, y); d[k] = clamp(o[0], 0, 255); d[k + 1] = clamp(o[1], 0, 255); d[k + 2] = clamp(o[2], 0, 255); d[k + 3] = clamp(o[3], 0, 255); } return wrap(new THREE.DataTexture(d, n, n), srgb, an); }
 function hmap(n, f) { const h = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) h[y * n + x] = f(x / n, y / n, x, y); return h; }
@@ -56,7 +57,7 @@ export async function loadBiome(def) {
   [TX.grass, TX.grassN, TX.grass2, TX.rock, TX.rockN, TX.sand, TX.dirt, TX.dirtN, TX.snow, TX.blade] = L; TX.tree = {}; sp.forEach((t, i) => { TX.tree[t] = L[10 + i]; L[10 + i].wrapS = THREE.ClampToEdgeWrapping; });
 }
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-const ctex = (c, srgb = true, mip = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ani(8); t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = mip; return t; };
+const ctex = (c, srgb = true, mip = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = mip ? ani(8) : 1; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = mip; return t; };
 export { cv, ctex };
 function leafTex(needle) {
   const n = 256, c = cv(n, n), g = c.getContext('2d'), r = rng(needle ? 8 : 9); g.clearRect(0, 0, n, n);

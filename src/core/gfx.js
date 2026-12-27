@@ -12,6 +12,10 @@ export const PRESETS = {
 export const PLUS = { name: 'High+', shadow: 2560, shadowR: 68, carSh: 1024, ssr: 26, bloom: 6, grass: 26000, view: 1.2, peds: 32, traffic: 22 };
 /** High and Ultra give these back first, in this order, when the graphics chip cannot hold the frame rate: far shadows, far grass and view distance are hard to spot while driving, a soft picture is not */
 export const TRIM = { high: [{ msaa: 2, shadow: 2048, shadowR: 58, carSh: 1024, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24 }, { msaa: 2, shadow: 1536, shadowR: 48, carSh: 768, ssr: 12, bloom: 5, grass: 11000, view: .88, traffic: 14, peds: 18, fine: 5 }], ultra: [{ shadow: 3072, shadowR: 78, carSh: 1024, ssr: 22, grass: 23000, view: 1.18, traffic: 22, peds: 32 }, { shadow: 2048, shadowR: 58, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24, fine: 8 }] };
+/** the 4K monitor: Automatic starts here instead of plain Ultra. World shadows are drawn tight around the car, and nothing here ever touches resolution */
+export const FOURK = { name: '4K Sharp', msaa: 4, shadow: 2048, shadowR: 56, carSh: 2048, ssr: 20, bloom: 6, grass: 20000, view: 1.15, traffic: 20, peds: 28, fine: 9 };
+/** what a 4K monitor gives back, in this order, if the graphics chip is late: hidden work only. The last step also halves the edge samples; the picture stays at every pixel of the screen */
+export const TRIM4 = [{ msaa: 4, shadow: 2048, shadowR: 50, carSh: 2048, ssr: 14, bloom: 5, grass: 13000, view: 1, traffic: 16, peds: 22, fine: 7 }, { msaa: 4, shadow: 2048, shadowR: 44, carSh: 2048, ssr: 10, rays: 0, bloom: 5, grass: 9000, view: .9, traffic: 12, peds: 16, fine: 5 }, { msaa: 2, shadow: 2048, shadowR: 40, carSh: 1024, ssr: 8, rays: 0, bloom: 4, grass: 6000, view: .8, traffic: 10, peds: 12, fine: 4 }];
 /** render-scale steps the governor may use. The last one is the floor: below it the picture looks soft */
 const STEPS = [1, .88, .76];
 const VS = `varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
@@ -111,19 +115,20 @@ export class Gfx {
   /** follow the size the page really gives the canvas: load, resize, rotation, browser bars, split view */
   watch(cb) {
     const on = () => { this.dirty = true; }; this.onFit = cb; new ResizeObserver(on).observe(this.canvas); Display.watch(on);
+    try { new ResizeObserver(E => { const b = E[E.length - 1].devicePixelContentBoxSize?.[0]; if (b) { this.dev = [b.inlineSize, b.blockSize]; this.dirty = true; } }).observe(this.canvas, { box: 'device-pixel-content-box' }); } catch { /* Safari: rounding below gives the same numbers */ }
   }
   /** once per frame, before drawing, so a resize never shows a blank frame */
   fit() { const w = this.cssW, h = this.cssH, d = this.pr, moved = Display.check(); /* sizes from before the look: a new screen may already have rebuilt everything for its own quality */ if (moved) this.dirty = true; if (!this.dirty) return; const now = performance.now(); if (!moved && now - (this.fitT || -999) < 110) return; /* while a window edge is being dragged: a few times a second, not every frame */ this.fitT = now; this.dirty = false; this.resize(); if (w !== this.cssW || h !== this.cssH || d !== this.pr) this.onFit?.(); }
   get aspect() { return this.cssW / this.cssH; }
   resize(force) {
-    const c = this.canvas, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight, p = this.preset, pr = Display.ratio();
-    const oW = Math.max(2, Math.round(w * pr)), oH = Math.max(2, Math.round(h * pr)), k = p.scale * this.dyn, W = Math.max(2, Math.round(oW * k)), H = Math.max(2, Math.round(oH * k));
+    const c = this.canvas, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight, p = this.preset, pr = Display.ratio(), k4 = Display.profile === 'k4';
+    let oW = Math.max(2, Math.round(w * pr)), oH = Math.max(2, Math.round(h * pr)); if (this.dev && pr === Display.dpr && Math.abs(this.dev[0] - oW) < 3 && Math.abs(this.dev[1] - oH) < 3) [oW, oH] = this.dev; /* the browser's own count of screen pixels, for odd zoom levels */ const k = k4 ? 1 : p.scale * this.dyn, /* a 4K monitor always gets the scene at every pixel */ W = Math.max(2, Math.round(oW * k)), H = Math.max(2, Math.round(oH * k));
     this.cssW = w; this.cssH = h; this.pr = pr; if (oW !== this.oW || oH !== this.oH) { this.oW = oW; this.oH = oH; this.r.setPixelRatio(1); this.r.setSize(oW, oH, false); }
     if (!force && W === this.W && H === this.H) return; this.W = W; this.H = H;
     [this.rt, this.rL, this.rSSR, this.rAO, this.rAOB, this.rRays, ...(this.mips || [])].forEach(t => { t?.depthTexture?.dispose(); t?.dispose(); });
     const type = this.lowPrecision ? THREE.UnsignedByteType : THREE.HalfFloatType;
     const mk = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(2, a | 0), Math.max(2, b | 0), { type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
-    this.rt = mk(W, H, { depthBuffer: true, samples: Math.min(W * H > 6e6 ? Math.min(2, p.msaa) : p.msaa, this.r.capabilities.maxSamples) });
+    this.rt = mk(W, H, { depthBuffer: true, samples: Math.min(k4 ? Math.max(2, p.msaa) : W * H > 6e6 ? Math.min(2, p.msaa) : p.msaa, this.r.capabilities.maxSamples) });
     this.rt.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); this.rL = mk(W, H, { type: THREE.UnsignedByteType });
     const s2 = Math.min(.5, Math.sqrt(1.35e6 / (W * H))), hW = W * s2, hH = H * s2; /* helper pictures at half size; on a 4K screen no larger than on a laptop. The main picture is never touched */ this.rSSR = p.ssr ? mk(hW, hH) : null; this.rAO = p.ao ? mk(hW, hH) : null; this.rAOB = p.ao ? mk(hW, hH) : null; this.rRays = p.rays ? mk(W / 4, H / 4) : null;
     this.mips = []; let a = W / 2, b = H / 2; for (let i = 0; i < p.bloom && b > 6; i++) { this.mips.push(mk(a, b)); a /= 2; b /= 2; }
@@ -157,6 +162,7 @@ export class Gfx {
    *  (Safari: Low Power Mode, an embedded page not touched yet, heat), and a cap looks exactly like a slow GPU from here. So when frames
    *  are late it tries a softer step, measures, and goes straight back to full sharpness if that did not help. */
   adapt(ms, target, enabled) {
+    if (Display.profile === 'k4') return this.adapt4(ms, target);
     const g = this.gov || (this.gov = { i: 0, n: 0, sum: 0, hold: 0, state: 'full', skip: 30 }), last = STEPS.length - 1, go = i => { g.i = i; this.dyn = STEPS[i]; this.resize(); g.skip = 20; };
     if (!enabled) { if (this.dyn !== 1) go(0); g.state = 'off'; g.n = g.sum = 0; return; } if (g.state === 'off') g.state = 'full';
     if (g.skip > 0) { g.skip--; return; } if (ms > 120) return; g.n++; g.sum += ms; g.hold -= ms; if (g.n < 75) return; const avg = this.avg = g.sum / g.n, late = avg > target * 1.2; g.n = g.sum = 0;
@@ -164,5 +170,12 @@ export class Gfx {
     if (g.state === 'capped') { if (!late || g.hold < 0) g.state = 'full'; return; }
     if (late) { if (g.i > 0 && g.i < last) { go(g.i + 1); g.hold = 60000 * (g.fails = (g.fails || 0) + 1); } else if (g.i < last) { g.was = avg; go(last); g.state = 'try'; } else if ((g.slow = (g.slow || 0) + 1) > 6) { g.slow = 0; this.onSlow?.(); } return; }
     g.slow = 0; if (g.i > 0 && avg < target * 1.06 && g.hold < 0) { go(g.i - 1); g.hold = 12000; if (!g.i) g.state = 'full'; }
+  }
+  /** the 4K monitor: resolution is locked. When frames are late it hands back hidden work, one step at a time; if all steps together did not help, the cause is a browser or battery cap, so everything is put back */
+  adapt4(ms, target) {
+    const L = this.lock || (this.lock = { was: 0, hold: 0, late: 0 }), g = this.gov || (this.gov = { n: 0, sum: 0, skip: 60 }); g.state = 'lock'; if (this.dyn !== 1) { this.dyn = 1; this.resize(); }
+    if (g.skip > 0) { g.skip--; return; } if (ms > 120) return; L.hold -= ms; g.n++; g.sum += ms; if (g.n < 90) return; const avg = this.avg = g.sum / g.n; g.n = g.sum = 0;
+    if (L.hold > 0) return; if (avg <= target * 1.2) { L.late = 0; return; } if (++L.late < 2) return; L.late = 0; L.was ||= avg;
+    if (this.onTrim?.()) return; if (avg > L.was * .92) this.onUntrim?.(); L.was = 0; L.hold = 3e5;
   }
 }

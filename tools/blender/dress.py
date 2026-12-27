@@ -168,7 +168,7 @@ def dress(c):
         for s in (1, -1):
             V = []; F = []; ix = hw * .52 if not off else hw * .6
             for i, (q, n) in enumerate(zip(path, radial)): V += [(s * (q.x - .004), q.y, q.z), (s * (q.x - .1), q.y + n.y * .012, q.z + n.z * .012), (s * ix, q.y + n.y * .012, q.z + n.z * .012)]
-            F = [(i * 3 + j, i * 3 + 3 + j, i * 3 + 4 + j, i * 3 + 1 + j) for i in range(len(path) - 1) for j in range(2)]; F = [f[::-1] for f in F] if s < 0 else F; O.append(new_object('liner', V, F, M['dark'], fix_winding=False)); O.append(new_object('liner2', V, [f[::-1] for f in F], M['dark'], fix_winding=False))
+            F = [(i * 3 + j, i * 3 + 3 + j, i * 3 + 4 + j, i * 3 + 1 + j) for i in range(len(path) - 1) for j in range(2)]; F = [f[::-1] for f in F] if s < 0 else F; O.append(new_object('well', V, F, M['dark'], fix_winding=False)); O.append(new_object('well2', V, [f[::-1] for f in F], M['dark'], fix_winding=False))
             [O.append(new_object('inner', [V[i * 3 + 2] for i in range(len(path))], [t], M['dark'], smooth=False, fix_winding=False)) for t in ((tuple(range(len(path)))[::-1], tuple(range(len(path)))) if not off else ())]
         for kn, w in (('kit1', .038), ('kit2', .08)):
             if off: continue
@@ -368,6 +368,7 @@ def trims(c, at, curve, T, B, RX, RY, RZ):
         if not c['bed'] and not car_is(c, 'buggy'):
             for s in (1, -1): T('rail', [(s * x, y0, z), (s * x, y1, z)], .017, 'trim', 10); [T('foot', [(s * x, y, z), (s * x * 1.02, y, H - .04)], .014, 'trim', 8) for y in np.linspace(y0 + .05, y1 - .05, 4)]
             [T('slat', [(-x, y, z), (x, y, z)], .011, 'trim', 8) for y in np.linspace(y0, y1, 8)]
+        if c['bed'] or car_is(c, 'buggy'): [B((s * x * .72, y0 - .03, H + .02), (.05, .03, .13), 'trim', .006) for s in (1, -1)] # the light bar stands on two brackets
         yl = y0 - .03; B((0, yl, z + .012), (x * 1.9, .075, .085), 'gloss', .015); [O.extend([lathe('ld', [(.032, 0), (.03, .006), (.012, .008), (0, .0085)], M['head'], 16, (u, yl - .038, z + .012), (0, -1, 0)), lathe('lr', [(.037, 0), (.037, .008), (.032, .007)], M['bowl'], 16, (u, yl - .037, z + .012), (0, -1, 0))]) for u in np.linspace(-x * .86, x * .86, 10)]
     if g('lamps') and not off:
         for x in (-.36, -.125, .125, .36):

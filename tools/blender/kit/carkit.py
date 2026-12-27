@@ -667,14 +667,13 @@ def boundary_loops(dom, tris):
     for f in tris:
         for i in range(3):
             a, b = f[i], f[(i + 1) % 3]
-            if count[(min(a, b), max(a, b))] == 1: nxt[a] = b
-    loops = []; seen = set()
+            if count[(min(a, b), max(a, b))] == 1: nxt.setdefault(a, []).append(b)
+    loops = []   # two outlines may touch in one point, so a point can have more than one way on: every edge is walked once
     for s in list(nxt):
-        if s in seen: continue
-        loop = [s]; seen.add(s); c = nxt[s]
-        while c != s and c in nxt and c not in seen:
-            loop.append(c); seen.add(c); c = nxt[c]
-        if len(loop) > 2: loops.append(loop)
+        while nxt[s]:
+            loop = [s]; c = nxt[s].pop()
+            while c != s and nxt.get(c): loop.append(c); c = nxt[c].pop()
+            if len(loop) > 3 and c == s: loops.append(loop)
     return loops
 
 # ---------------------------------------------------------------- primitives
