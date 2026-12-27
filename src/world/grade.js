@@ -22,6 +22,8 @@ export const GRADES = {
   // damp forest: earthy greens and browns
   blackpine: mk({ wb: [1.02, 1, .97], sh: [.002, .002, 0], sat: .96, vib: .28, ev: 1.05 }),
   ironspine: mk({ wb: [1.018, 1, .975], sh: [.003, .001, 0], sat: .97, vib: .28 }),
+  // race track: clean, crisp daylight; floodlit night kept neutral and brighter than an open road
+  monteverro: mk({ wb: [1.01, 1, .99], con: 1.12, ev: .92, sat: .97, vib: .22 }, { ev: 1.15, key: .15, wb: [1.01, 1, .98], sh: [-.003, .001, .010], hi: [1.01, 1, .98], thr: 1.2, bloom: .2 }),
   // snow: exposed below white so the surface keeps its texture, slate-blue shadows, highlights a touch warm
   skarnfell: mk({ con: 1.12, ev: .93, sat: .98, lift: .015, vib: .22, wb: [1.012, 1, .99], sh: [-.008, 0, .014], hi: [1.012, 1.002, .985], key: .34, thr: 1.9, bloom: .15 }, { ev: 1.2, sh: [-.008, .001, .018], thr: 1.2, bloom: .2, key: .12 }),
 };

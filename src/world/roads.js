@@ -79,7 +79,7 @@ export function buildRoads(L, col, matStruct) {
   const add = (g) => { if (g.empty) return; const m = new THREE.Mesh(g.build(), mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1; group.add(m); m.userData.road = 1; };
   const STEEL = [.62, .64, .66], CON = [.62, .61, .58], MET = [2, 6, 0, 0], PLAIN = [0, 7, 0, 0];
   for (const e of L.edges) {
-    const S = e.S, T = e.T, hw = T.hw, n = S.length; let g = new Geo(EX), acc = 0; const jA = e.a.junction, jB = e.b.junction; const rA = e.city ? 0 : Math.max(...e.a.edges.map(q => q.T.hw)) * 0.75, rB = e.city ? 0 : Math.max(...e.b.edges.map(q => q.T.hw)) * 0.75;
+    if (e.track) continue; /* drawn by circuit.js */ const S = e.S, T = e.T, hw = T.hw, n = S.length; let g = new Geo(EX), acc = 0; const jA = e.a.junction, jB = e.b.junction; const rA = e.city ? 0 : Math.max(...e.a.edges.map(q => q.T.hw)) * 0.75, rB = e.city ? 0 : Math.max(...e.b.edges.map(q => q.T.hw)) * 0.75;
     const fr = i => { const a = S[Math.max(0, i - 1)], b = S[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
     const cut0 = e.city ? (e.a.x === e.b.x ? e.city.hwZ(e.city.zs.indexOf(e.a.z)) : e.city.hwX(e.city.xs.indexOf(e.a.x))) : 0, cut1 = e.city ? (e.a.x === e.b.x ? e.city.hwZ(e.city.zs.indexOf(e.b.z)) : e.city.hwX(e.city.xs.indexOf(e.b.x))) : 0;
     let base = -1; const rows = [], H4 = s => T.bank ? [s.bp || 0, s.bm || 0] : 0;
@@ -109,7 +109,7 @@ export function buildRoads(L, col, matStruct) {
   }
   // junction patches
   let jg = new Geo(EX); const flush = () => { add(jg); jg = new Geo(EX); };
-  for (const nd of L.nodes) { if (!nd.edges.length) continue; const paved = nd.edges.some(e => !e.T.surf);
+  for (const nd of L.nodes) { if (!nd.edges.length || nd.edges[0].track) continue; const paved = nd.edges.some(e => !e.T.surf);
     if (nd.city) { const g = nd.city, i = g.xs.indexOf(nd.x), j = g.zs.indexOf(nd.z), a = g.hwX(i), b = g.hwZ(j); jg.at.aQ = [1, 2, 0]; const ox = i === 0 ? -1 : i === g.xs.length - 1 ? 1 : 0, oz = j === 0 ? -1 : j === g.zs.length - 1 ? 1 : 0, out = (sx, sz, m) => [sx * 3, ox ? (sx === ox ? -m : 2 * a + m) : 99, oz ? (sz === oz ? -m : 2 * b + m) : 99, 60]; const P = (sx, sz) => { jg.at.aR = out(sx, sz, 0); return jg.vert(nd.x + sx * a, nd.y + .004, nd.z + sz * b, 0, 1, 0); }; const k = P(-1, -1); P(-1, 1); P(1, 1); P(1, -1); jg.i.push(k, k + 1, k + 2, k, k + 2, k + 3); const O = (sx, sz) => { jg.at.aR = out(sx, sz, CE[0]); return jg.vert(nd.x + sx * (a + CE[0]), nd.y + CE[1], nd.z + sz * (b + CE[0]), 0, 1, 0); }; const o = O(-1, -1); O(-1, 1); O(1, 1); O(1, -1); for (let q = 0; q < 4; q++) { const n = (q + 1) % 4; jg.i.push(k + q, o + q, o + n, k + q, o + n, k + n); } }
     else if (nd.junction || nd.edges.length === 1) { const R = Math.max(...nd.edges.map(e => e.T.hw)) * 1.03 + .4, st = paved ? 4 : nd.edges[0].T.st; jg.at.aQ = [st, 2, 0]; jg.at.aR = [0, 0, 0, R - 1.6]; const c = jg.vert(nd.x, nd.y + .035, nd.z, 0, 1, 0), M = 22; for (let q = 0; q <= M; q++) { const t = q / M * 6.28318; let y = nd.y + .02; jg.at.aR = [R, 0, 0, R - 1.6]; jg.vert(nd.x + Math.cos(t) * R, y - .03, nd.z + Math.sin(t) * R, 0, 1, 0); } for (let q = 0; q < M; q++) jg.i.push(c, c + 2 + q, c + 1 + q); }
     if (jg.v > 500) flush(); }

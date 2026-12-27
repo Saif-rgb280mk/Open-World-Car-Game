@@ -2,7 +2,7 @@
 
 Solvane, an open-world 3D driving and racing game that runs in a phone browser. Built with Three.js and Vite.
 
-87 fictional cars (8 of them Formula and GT circuit cars, 28 made for one map each: four per map, with tyres and springs chosen for its ground), seven maps, 93 events, traffic, police, weather, day and night, a garage with paint, parts and tuning, and saved progress. Controls: touch, keyboard and gamepad.
+87 fictional cars (8 of them Formula and GT circuit cars, 28 made for one map each: four per map, with tyres and springs chosen for its ground), eight maps, 102 events, traffic, police, weather, day and night, a garage with paint, parts and tuning, and saved progress. Controls: touch, keyboard and gamepad.
 
 ## Run it
 
@@ -45,6 +45,8 @@ The first screen offers Continue, New game, Load game and Play offline. Save slo
 New cars: add a line to `src/cars/specs.js` and to `tools/blender/cockpits.py`, then `sh tools/cars.sh <python with bpy> <work folder> <car id>` and `node tools/calibrate.mjs <car id>`. `home` names the map a car is made for, `fit` multiplies its grip per ground, `like` borrows the build of a related car. Traffic lanes: `node tools/testtraffic.mjs`.
 
 Ironspine is the rock climbing map: 11.5 km square, twenty climbing mounts up to 320 m high, a slot canyon and a rim road, each mount with marked ways up and down. The other maps are 5.4 to 6.1 km square.
+
+Monteverro is the Grand Prix circuit: a 5.1 km lap with eleven corners, kerbs, gravel traps, pits, grandstands and floodlights. `src/world/track.js` holds the plan and the one rule for what lies where; the picture (`src/world/circuit.js`) and the tyres (`src/world/layout.js`) both use it.
 
 The four wheel drive cars have a drive selector, top left, or `N` and `J` on a keyboard:
 

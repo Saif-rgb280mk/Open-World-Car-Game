@@ -47,7 +47,7 @@ export function buildTextures() {
   return TX;
 }
 function ridge2(u, v, w) { const a = 1 - Math.abs(noise(u * 6 + w * 2, v * 6, 6) * 1.6), b = 1 - Math.abs(noise(u * 12 + 9, v * 12 + w * 3, 12) * 1.6); return clamp(a, 0, 1) ** 2 * 0.6 + clamp(b, 0, 1) ** 2 * 0.4; }
-const BIOME = { shinkawa: ['grass', 'scrub', 'rockC', 'sand', 'dirt', 'green'], valmera: ['grass', 'scrub', 'rockA', 'gravel', 'dirt', 'green'], redmesa: ['desert', 'dry', 'rockB', 'sand', 'dirt', 'dry'], solara: ['dry', 'grass', 'rockD', 'sand', 'dirt', 'med'], blackpine: ['forest', 'grass', 'rockA', 'sand', 'dirt', 'wild'], ironspine: ['dry', 'dirt', 'rockD', 'sand', 'dirt', 'dry'], skarnfell: ['forest', 'scrub', 'rockA', 'gravel', 'dirt', 'med'] };
+const BIOME = { shinkawa: ['grass', 'scrub', 'rockC', 'sand', 'dirt', 'green'], valmera: ['grass', 'scrub', 'rockA', 'gravel', 'dirt', 'green'], monteverro: ['grass', 'scrub', 'rockA', 'gravel', 'dirt', 'green'], redmesa: ['desert', 'dry', 'rockB', 'sand', 'dirt', 'dry'], solara: ['dry', 'grass', 'rockD', 'sand', 'dirt', 'med'], blackpine: ['forest', 'grass', 'rockA', 'sand', 'dirt', 'wild'], ironspine: ['dry', 'dirt', 'rockD', 'sand', 'dirt', 'dry'], skarnfell: ['forest', 'scrub', 'rockA', 'gravel', 'dirt', 'med'] };
 const cacheT = new Map(), ld = new THREE.TextureLoader();
 const photo = (n, srgb = true, an = 8) => { let p = cacheT.get(n); if (!p) { p = ld.loadAsync('tex/' + n + (/^[tg]_/.test(n) ? '.webp' : '.jpg')).then(t => wrap(t, srgb, an)); p.catch(() => cacheT.delete(n)); cacheT.set(n, p); } return p; };
 /** photographic ground, rock and foliage textures for one map */

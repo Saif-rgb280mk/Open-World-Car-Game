@@ -63,7 +63,7 @@ export class Terrain {
         c*=.76+.24*smoothstep(-.1,.45,n2.g+.2); diffuseColor.rgb=c;
         #endif`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor=tRgh;'], ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float dry=mix(.3,1.,clamp(uWet+smoothstep(.75,.6,tRgh),0.,1.)); material.specularColor*=dry; material.specularColorBlended*=dry; material.specularF90=dry*.8; }'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(tNrm,0.)).xyz);'], ...(def.winter ? [['#include <opaque_fragment>', 'gl_FragColor=vec4(outgoingLight,1.-tRefl);']] : [])] });
-    this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02', ironspine: '.06' })[def.id] || '0.', ROCKL: rockL(def.id) }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1; if (def.offroad) this.mat.defines.CRAG = 1; if (def.winter) this.mat.defines.WINTER = 1; G.uIce.value = def.ice ?? -1e4;
+    this.mat.defines = { ...this.mat.defines, GMIX: ({ shinkawa: '0.', valmera: '-.05', monteverro: '-.05', redmesa: '.0', solara: '-.02', blackpine: '.02', ironspine: '.06' })[def.id] || '0.', ROCKL: rockL(def.id) }; if (def.id === 'redmesa') this.mat.defines.STRATA = 1; if (def.offroad) this.mat.defines.CRAG = 1; if (def.winter) this.mat.defines.WINTER = 1; G.uIce.value = def.ice ?? -1e4;
     this.buildSplat(); for (let j = 0; j < NC / 4; j++) for (let i = 0; i < NC / 4; i++) { const m = this.mesh(i * 96, j * 96, 96, 4, 3.2); this.group.add(m); this.sup.push(m); m.userData = { i, j }; }
     this.idx = {};
   }

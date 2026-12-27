@@ -1,5 +1,5 @@
 // Road graph + terrain heightfield. Pure data (no rendering) so physics, AI and rendering share one truth.
-import { top } from './rocks.js'; import { clamp, lerp, sstep, rng, noise, fbm } from '../core/shared.js';
+import { top } from './rocks.js'; import { TW, surface } from './track.js'; import { clamp, lerp, sstep, rng, noise, fbm } from '../core/shared.js';
 /** how far the drawn road surface lies below its centre line at a distance d outside its edge: used by the road mesh and by the physics, so they cannot differ */
 export const SKIRT = { road: [[.9, -.04], [4, -1.15]], city: [[1.6, -.5]] };
 /** ploughed snow beside a road: [metres outside the edge, share of the bank's height]. The last point is below ground, like every road edge */
@@ -17,6 +17,7 @@ export const RT = { // hw half width, lanes per direction, speed limit (m/s), st
   highway: { hw: 9.5, lanes: 2, v: 28, st: 3, grade: .07, rail: 1 }, express: { hw: 9, lanes: 2, v: 27, st: 3, grade: .07, rail: 1, lamps: 1 },
   rural: { hw: 5, lanes: 1, v: 20, st: 4, grade: .09 }, mountain: { hw: 5.2, lanes: 1, v: 17, st: 5, grade: .115, rail: 1, ba: 19, ta: 30, sm: 60 },
   gravel: { hw: 4.6, lanes: 1, v: 13, st: 10, surf: 1, grade: .15, ba: 24, ta: 40, sm: 45 }, dirt: { hw: 4, lanes: 0, v: 10, st: 11, surf: 2, grade: .2, ba: 40, ta: 60, sm: 25 }, mud: { hw: 4, lanes: 0, v: 8, st: 12, surf: 6, grade: .22, ba: 40, ta: 60, sm: 20 }, trail: { hw: 4.4, lanes: 0, v: 3, st: 11, surf: 2, grade: .44, ba: 90, ta: 900, sm: 12 },
+  /* race track: hw covers track, kerbs, run-off and pits (world/track.js); race: half width of the part cars race on. No traffic */ circuit: { hw: TW.half, race: TW.race, lanes: 0, v: 60, st: 0, grade: .05, sm: 80, seg: 2.6 },
   // winter roads. bank: height of the ploughed snow along both sides
   plowed: { hw: 5.4, lanes: 1, v: 18, st: 4, grade: .08, bank: .62, ba: 14, ta: 30, sm: 80 }, snowroad: { hw: 5, lanes: 1, v: 13, st: 13, surf: 10, grade: .1, bank: .7, ba: 24, ta: 40, sm: 60 }, snowpass: { hw: 5.2, lanes: 1, v: 11, st: 13, surf: 10, grade: .115, rail: 1, bank: .55, ba: 24, ta: 34, sm: 60 },
   snowtrail: { hw: 4.2, lanes: 0, v: 7, st: 14, surf: 10, grade: .27, bank: .3, ba: 60, ta: 200, sm: 22 }, iceroad: { hw: 7, lanes: 0, v: 8, st: 15, surf: 12, grade: .1, ba: 60, ta: 200, sm: 20 },
@@ -61,11 +62,11 @@ export class Layout {
     this.carve();
     const H = this.H = new Float32Array(N * N); this.hole = new Uint8Array(N * N); this.roadD = new Float32Array(N * N).fill(99);
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) H[k] = this.h0(i * CELL - HALF, j * CELL - HALF);
-    this.samplePaths(); this.sampleCity(); this.conform(); this.index(); this.banks(); this.normals();
+    this.samplePaths(); this.sampleCity(); if (this.track) this.pads = this.planner?.(this); this.conform(); this.index(); this.banks(); this.normals();
   }
   h0(x, z) { const b = this.base(x, z); if (!this.field) return b; const w = Math.max(this.water, this.ice); if (b < w + 0.4) return b; return Math.max(b + this.field(x, z), Math.min(b, w + 1.6)); }
   trace(p) {
-      const P = p.pts, T = RT[p.type], closed = p.o.closed; const S = []; // dense centripetal catmull
+      const P = p.pts, T = RT[p.type], closed = p.o.closed, SG = T.seg || SEG; const S = []; // dense centripetal catmull
       const at = i => closed ? P[(i + P.length) % P.length] : P[i] || (i < 0 ? { x: 2 * P[0].x - P[1].x, z: 2 * P[0].z - P[1].z } : { x: 2 * P[P.length - 1].x - P[P.length - 2].x, z: 2 * P[P.length - 1].z - P[P.length - 2].z });
       const m = closed ? P.length : P.length - 1;
       for (let i = 0; i < m; i++) { const a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2), L = Math.hypot(c.x - b.x, c.z - b.z), n = Math.max(2, Math.round(L / 2));
@@ -73,10 +74,10 @@ export class Layout {
         const f = k => { const A = a[k], B = b[k], Cc = c[k], D = d[k]; return [(Cc - B + t12 * ((B - A) / t01 - (Cc - A) / (t01 + t12))), (Cc - B + t12 * ((D - Cc) / t23 - (D - B) / (t12 + t23)))]; }; const mx = f('x'), mz = f('z');
         for (let j = 0; j < n; j++) { const t = j / n, t2 = t * t, t3 = t2 * t, h1 = 2 * t3 - 3 * t2 + 1, h2 = t3 - 2 * t2 + t, h3 = -2 * t3 + 3 * t2, h4 = t3 - t2; S.push({ x: h1 * b.x + h2 * mx[0] + h3 * c.x + h4 * mx[1], z: h1 * b.z + h2 * mz[0] + h3 * c.z + h4 * mz[1], n: j === 0 ? b.n : null }); } }
       const last = at(m); S.push({ x: last.x, z: last.z, n: last.n });
-      // resample between named nodes at ~SEG
+      // resample between named nodes at ~SG
       const cuts = []; S.forEach((s, i) => { if (s.n || i === 0 || i === S.length - 1) cuts.push(i); });
       const all = [], ranges = [];
-      for (let c = 0; c < cuts.length - 1; c++) { const a = cuts[c], b = cuts[c + 1]; let len = 0; const cum = [0]; for (let i = a + 1; i <= b; i++) { len += Math.hypot(S[i].x - S[i - 1].x, S[i].z - S[i - 1].z); cum.push(len); } const n = Math.max(2, Math.round(len / SEG)); const st = all.length; let q = 0; for (let k = 0; k <= n; k++) { if (k === 0 && c > 0) continue; const d = len * k / n; while (q < cum.length - 2 && cum[q + 1] < d) q++; const t = (d - cum[q]) / Math.max(1e-6, cum[q + 1] - cum[q]); all.push({ x: lerp(S[a + q].x, S[a + q + 1].x, t), z: lerp(S[a + q].z, S[a + q + 1].z, t) }); }
+      for (let c = 0; c < cuts.length - 1; c++) { const a = cuts[c], b = cuts[c + 1]; let len = 0; const cum = [0]; for (let i = a + 1; i <= b; i++) { len += Math.hypot(S[i].x - S[i - 1].x, S[i].z - S[i - 1].z); cum.push(len); } const n = Math.max(2, Math.round(len / SG)); const st = all.length; let q = 0; for (let k = 0; k <= n; k++) { if (k === 0 && c > 0) continue; const d = len * k / n; while (q < cum.length - 2 && cum[q + 1] < d) q++; const t = (d - cum[q]) / Math.max(1e-6, cum[q + 1] - cum[q]); all.push({ x: lerp(S[a + q].x, S[a + q + 1].x, t), z: lerp(S[a + q].z, S[a + q + 1].z, t) }); }
         ranges.push([c > 0 ? st - 1 : st, all.length - 1, S[a].n, S[b].n, len]); }
       this._ranges = ranges; return [all, ranges];
   }
@@ -84,36 +85,40 @@ export class Layout {
     for (const p of this.paths) {
       const T = RT[p.type], [all, ranges] = this.trace(p);
       this.profile(all, T, p, ranges);
-      for (const [i0, i1, na, nb] of ranges) { const sm = all.slice(i0, i1 + 1).map(s => ({ ...s })); const A = na || this.node(null, sm[0].x, sm[0].z, { y: sm[0].y }), B = nb || this.node(null, sm[sm.length - 1].x, sm[sm.length - 1].z, { y: sm[sm.length - 1].y }); if (!na && sm === ranges) 0; const e = this.edgeRaw(A, B, null, p.type, { path: p, name: p.o.name }); e.S = sm; }
+      for (const [i0, i1, na, nb] of ranges) { const sm = all.slice(i0, i1 + 1).map(s => ({ ...s })); const A = na || this.node(null, sm[0].x, sm[0].z, { y: sm[0].y }), B = nb || this.node(null, sm[sm.length - 1].x, sm[sm.length - 1].z, { y: sm[sm.length - 1].y }); if (!na && sm === ranges) 0; const e = this.edgeRaw(A, B, null, p.type, { path: p, name: p.o.name }); e.S = sm; if (T.race) this.lap(e, A, B); }
     }
     for (const n of this.nodes) if (n.y == null) n.y = this.h0(n.x, n.z);
   }
   profile(all, T, p, ranges, dry) {
-    const n = all.length, g = p.o.grade || T.grade, w = Math.round((p.o.smooth ?? T.sm ?? 80) / SEG), wl = this.water + 4.5;
+    const SG = T.seg || SEG, n = all.length, g = p.o.grade || T.grade, w = Math.round((p.o.smooth ?? T.sm ?? 80) / SG), wl = this.water + 4.5;
     let h = all.map(s => { const b = this.h0(s.x, s.z); return p.o.ford ? Math.max(b, this.water - 0.35) : Math.max(b, wl); });
     if (p.o.elev) h = h.map((v, i) => v + p.o.elev);
     for (const pr of p.o.raise || []) all.forEach((s, i) => { const d = Math.hypot(s.x - pr[0], s.z - pr[1]); if (d < pr[2]) h[i] = Math.max(h[i], pr[3]); });
     for (let it = 0; it < 2; it++) { const c = [0]; for (let i = 0; i < n; i++) c.push(c[i] + h[i]); h = h.map((_, i) => { const a = Math.max(0, i - w), b = Math.min(n - 1, i + w); return (c[b + 1] - c[a]) / (b - a + 1); }); }
-    const up = h.slice(), lo = h.slice(), D = SEG * g; for (let i = 1; i < n; i++) { up[i] = Math.max(up[i], up[i - 1] - D); lo[i] = Math.min(lo[i], lo[i - 1] + D); } for (let i = n - 2; i >= 0; i--) { up[i] = Math.max(up[i], up[i + 1] - D); lo[i] = Math.min(lo[i], lo[i + 1] + D); }
+    const up = h.slice(), lo = h.slice(), D = SG * g; for (let i = 1; i < n; i++) { up[i] = Math.max(up[i], up[i - 1] - D); lo[i] = Math.min(lo[i], lo[i - 1] + D); } for (let i = n - 2; i >= 0; i--) { up[i] = Math.max(up[i], up[i + 1] - D); lo[i] = Math.min(lo[i], lo[i + 1] + D); }
     h = up.map((u, i) => (u + lo[i]) / 2);
     // pin junction heights, then clamp into the grade cone around every pin
     const pins = []; ranges.forEach(([a, b, na, nb]) => { if (na && !pins.some(q => q.i === a)) pins.push({ i: a, n: na }); if (nb && !pins.some(q => q.i === b)) pins.push({ i: b, n: nb }); });
     if (p.o.ford) { /* a ford goes through the river, not over it on a bank: the bed is fixed and the road slopes down to it on both sides */ for (let i = 1; i < n - 1; i++) { const near = q => q >= 0 && q < n && this.h0(all[q].x, all[q].z) < this.water + .25; if ((near(i) || near(i - 1) || near(i + 1)) && !pins.some(q => q.i === i)) pins.push({ i, n: { y: this.water - .34 - .1 * Math.sin(i * .9), bed: 1 } }); } }
-    pins.sort((a, b) => a.i - b.i); const free = pins.filter(q => q.n.y == null); for (const q of free) { let y = h[q.i], u = 1e9, l = -1e9; for (const o of pins) if (o.n.y != null) { u = Math.min(u, o.n.y + g * 0.9 * SEG * Math.abs(o.i - q.i)); l = Math.max(l, o.n.y - g * 0.9 * SEG * Math.abs(o.i - q.i)); } q.n.y = l > u ? (l + u) / 2 : clamp(y, l, u); }
+    pins.sort((a, b) => a.i - b.i); const free = pins.filter(q => q.n.y == null); for (const q of free) { let y = h[q.i], u = 1e9, l = -1e9; for (const o of pins) if (o.n.y != null) { u = Math.min(u, o.n.y + g * 0.9 * SG * Math.abs(o.i - q.i)); l = Math.max(l, o.n.y - g * 0.9 * SG * Math.abs(o.i - q.i)); } q.n.y = l > u ? (l + u) / 2 : clamp(y, l, u); }
     if (pins.length) { const nr = i => { let a = null, b = null; for (const q of pins) { if (q.i <= i) a = q; if (q.i >= i) { b = q; break; } } return [a, b]; };
-      for (let i = 0; i < n; i++) { const [a, b] = nr(i), f = 2.5; const cone = q => g * SEG * Math.max(0, Math.abs(i - q.i) - f); let u = 1e9, l = -1e9; if (a) { u = Math.min(u, a.n.y + cone(a)); l = Math.max(l, a.n.y - cone(a)); } if (b) { u = Math.min(u, b.n.y + cone(b)); l = Math.max(l, b.n.y - cone(b)); }
-        if (a && b && a !== b && Math.abs(a.n.y - b.n.y) > g * SEG * Math.max(1, b.i - a.i - 2 * f)) h[i] = lerp(a.n.y, b.n.y, (sstep(-0.25, 1.25, (i - a.i) / (b.i - a.i)) - 0.074074) / 0.851852); else h[i] = clamp(h[i], l, u); }
+      for (let i = 0; i < n; i++) { const [a, b] = nr(i), f = 2.5; const cone = q => g * SG * Math.max(0, Math.abs(i - q.i) - f); let u = 1e9, l = -1e9; if (a) { u = Math.min(u, a.n.y + cone(a)); l = Math.max(l, a.n.y - cone(a)); } if (b) { u = Math.min(u, b.n.y + cone(b)); l = Math.max(l, b.n.y - cone(b)); }
+        if (a && b && a !== b && Math.abs(a.n.y - b.n.y) > g * SG * Math.max(1, b.i - a.i - 2 * f)) h[i] = lerp(a.n.y, b.n.y, (sstep(-0.25, 1.25, (i - a.i) / (b.i - a.i)) - 0.074074) / 0.851852); else h[i] = clamp(h[i], l, u); }
       for (const q of pins) h[q.i] = q.n.y; }
     for (let it = 0; it < 6; it++) for (let i = 1; i < n - 1; i++) if (!pins.some(q => q.i === i)) h[i] = (h[i - 1] + h[i] * 2 + h[i + 1]) / 4;
     { // vertical curves: no crest or dip sharper than a real road engineer would allow for this surface
-      const pin = new Uint8Array(n); for (const q of pins) pin[q.i] = 1; const lim = (T.surf ? .0075 : .0032) * SEG * SEG; for (let it = 0; it < 900; it++) { let mx = 0; for (let j = 1; j < n - 1; j++) { const i = it & 1 ? n - 1 - j : j, c = h[i - 1] - 2 * h[i] + h[i + 1], e = c > lim ? c - lim : c < -lim ? c + lim : 0; if (!e) continue; mx = Math.max(mx, Math.abs(e)); const a = pin[i] ? 0 : 1, b = pin[i - 1] || i === 1 ? 0 : 1, d = pin[i + 1] || i === n - 2 ? 0 : 1, w = 4 * a + b + d; if (!w) continue; const q = e / w; if (a) h[i] += 2 * q; if (b) h[i - 1] -= q; if (d) h[i + 1] -= q; } if (mx < .004) break; } }
+      const pin = new Uint8Array(n); for (const q of pins) pin[q.i] = 1; const lim = (T.surf ? .0075 : .0032) * SG * SG; for (let it = 0; it < 900; it++) { let mx = 0; for (let j = 1; j < n - 1; j++) { const i = it & 1 ? n - 1 - j : j, c = h[i - 1] - 2 * h[i] + h[i + 1], e = c > lim ? c - lim : c < -lim ? c + lim : 0; if (!e) continue; mx = Math.max(mx, Math.abs(e)); const a = pin[i] ? 0 : 1, b = pin[i - 1] || i === 1 ? 0 : 1, d = pin[i + 1] || i === n - 2 ? 0 : 1, w = 4 * a + b + d; if (!w) continue; const q = e / w; if (a) h[i] += 2 * q; if (b) h[i - 1] -= q; if (d) h[i + 1] -= q; } if (mx < .004) break; } }
     if (dry) return h;
     const kind = new Uint8Array(n); const bt = p.o.bridgeAt ?? T.ba ?? 9, tt = p.o.tunnelAt ?? T.ta ?? 17;
     for (let i = 0; i < n; i++) { const b = this.h0(all[i].x, all[i].z); if (!p.o.ford && (h[i] - b > bt || (b < this.water + 0.5 && h[i] > this.water + 2.5) || (p.o.elev && h[i] - b > 4.5))) kind[i] = 1; else if (!p.o.noTunnel && b - h[i] > tt) kind[i] = 2; }
-    const runs = (k, min) => { let s = -1; for (let i = 0; i <= n; i++) { const on = i < n && kind[i] === k; if (on && s < 0) s = i; if (!on && s >= 0) { if ((i - s) * SEG < min) for (let j = s; j < i; j++) kind[j] = 0; else if (k === 1) { for (let j = Math.max(0, s - 1); j < s; j++) if (!kind[j]) kind[j] = 1; if (i < n && !kind[i]) kind[i] = 1; } s = -1; } } };
+    const runs = (k, min) => { let s = -1; for (let i = 0; i <= n; i++) { const on = i < n && kind[i] === k; if (on && s < 0) s = i; if (!on && s >= 0) { if ((i - s) * SG < min) for (let j = s; j < i; j++) kind[j] = 0; else if (k === 1) { for (let j = Math.max(0, s - 1); j < s; j++) if (!kind[j]) kind[j] = 1; if (i < n && !kind[i]) kind[i] = 1; } s = -1; } } };
     runs(1, 14); runs(2, 60);
     all.forEach((s, i) => { s.y = h[i]; s.k = kind[i]; });
   }
+  /** what the circuit is like at every point of its centre line, from its own plan */
+  lap(e, a, b) { const T = this.track, S = e.S, s0 = a.lap ?? 0, L = T.gap(b.lap ?? 0, s0) || T.len, n = S.length - 1; e.lap0 = s0; e.track = 1; S.forEach((s, i) => { s.q = T.at(s0 + (L < 0 ? L + T.len : L) * i / n); s.sl = s0 + (L < 0 ? L + T.len : L) * i / n; }); }
+  /** the race track under a point: kerb, run-off, gravel or grass. Same rule as the picture */
+  race(r, o) { const g = r.seg, S = g.e.S, i = g.id - g.e.seg0, A = S[i].q, B = S[i + 1].q, t = r.along / g.L, R = r.lat > 0, v = R ? 'r' : 'l', m = k => A[k + v] + (B[k + v] - A[k + v]) * t; const q = this._sf || (this._sf = {}); surface(Math.abs(r.lat), m('k'), m('g'), m('a'), q); o.kb = q.kb; o.tr = q.sf === 1 ? 1 : 0; o.h += q.dy; return q.sf; }
   sampleCity() { for (const e of this.edges) if (!e.S) { const L = Math.hypot(e.b.x - e.a.x, e.b.z - e.a.z), n = Math.max(1, Math.round(L / 25)); e.S = []; for (let i = 0; i <= n; i++) { const t = i / n; e.S.push({ x: lerp(e.a.x, e.b.x, t), z: lerp(e.a.z, e.b.z, t), y: lerp(e.a.y, e.b.y, t), k: 0 }); } } }
   /** where a side road runs alongside or into a bigger one, it takes that road's exact height until the two part, then eases back to its own */
   merge() {
@@ -134,6 +139,7 @@ export class Layout {
     for (const e of this.edges) { if (e.city) continue; const S = e.S, hw = e.T.hw; for (let q = 0; q < S.length; q++) { const s = S[q]; if (s.k !== 2) continue; const R = hw + 4; for (let j = Math.floor((s.z - R + HALF) / CELL); j <= Math.ceil((s.z + R + HALF) / CELL); j++) for (let i = Math.floor((s.x - R + HALF) / CELL); i <= Math.ceil((s.x + R + HALF) / CELL); i++) { if (i < 0 || j < 0 || i >= N - 1 || j >= N - 1) continue; const k = j * N + i; let mn = Math.min(H[k], H[k + 1], H[k + N], H[k + N + 1]); if (mn < s.y + 8.5) this.hole[k] = 1; } } }
     // flatten city pads
     for (const g of this.grids) { const m = 24; for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const x = i * CELL - HALF, z = j * CELL - HALF, X = g.xs, Z = g.zs, q = Math.max(X[0] - x, x - X[X.length - 1], Z[0] - z, z - Z[Z.length - 1]); if (q < 90) { const y = g.y - 0.42; if (q < m) { H[k] = D[k] > 20 ? y : Math.min(H[k], y); D[k] = Math.min(D[k], 6); } else if (D[k] > 8) H[k] = lerp(y, H[k], sstep(m, 90, q)); } } }
+    if (this.pads) for (const p of this.pads) { const R = Math.hypot(p.hx, p.hz) + 40, c = Math.cos(p.a), s = Math.sin(p.a); for (let j = Math.max(0, Math.floor((p.z - R + HALF) / CELL)); j <= Math.min(N - 1, (p.z + R + HALF) / CELL); j++) for (let i = Math.max(0, Math.floor((p.x - R + HALF) / CELL)); i <= Math.min(N - 1, (p.x + R + HALF) / CELL); i++) { const x = i * CELL - HALF - p.x, z = j * CELL - HALF - p.z, u = Math.abs(x * c - z * s) - p.hx, v = Math.abs(x * s + z * c) - p.hz, d = Math.max(u, v), k = j * N + i; if (d > 36) continue; H[k] = lerp(p.y, H[k], sstep(6, 36, d)); if (d < 7) D[k] = Math.min(D[k], 2); } }
     // last pass: no ground triangle may poke through any road surface
     for (let pass = 0; pass < 4; pass++) { let n = 0; for (const e of this.edges) { if (e.city) continue; const S = e.S, hw = e.T.hw; for (let q = 0; q < S.length - 1; q++) { const a = S[q], b = S[q + 1]; if (a.k === 2 || b.k === 2) continue; const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; for (const t of [0, .5]) for (const w of [-1.12, -.6, 0, .6, 1.12]) { const o = w * hw, x = a.x + dx * t - dz / l * o, z = a.z + dz * t + dx / l * o, ex = this.terrain(x, z) - (a.y + (b.y - a.y) * t) + .16; if (ex <= 0) continue; n++; const i = clamp((x + HALF) / CELL | 0, 0, N - 2), j = clamp((z + HALF) / CELL | 0, 0, N - 2), k = j * N + i; H[k] -= ex; H[k + 1] -= ex; H[k + N] -= ex; H[k + N + 1] -= ex; } } } if (!n) break; }
   }
@@ -182,8 +188,8 @@ export class Layout {
     if ((sf === SURF.packed || sf === SURF.asphalt) && r.seg && !r.seg.k) { const al = Math.abs(r.lat); if (r.seg.e.T.lanes && !r.seg.e.city && this.black(x, z) > .5) o.surf = SURF.ice; else if (sf === SURF.asphalt && al > r.seg.hw - .9) o.surf = SURF.packed; }
   }
   ground(x, z, yRef, o) {
-    const r = this._r || (this._r = {}); this.road(x, z, yRef, r, 4); const t = this.terrain(x, z); let h = t, sf = -1; o.road = null; o.bridge = 0;
-    if (r.seg) { const y = r.seg.k === 2 ? r.y : r.top; if (r.seg.k === 2 && r.d < 2.8 || r.d < .3 && y > t - .25 || y > t) { h = y; sf = r.d < 0.15 ? (r.seg.e.T.surf || 0) : this.winter ? SURF.powder : 1; if (r.seg.e.city && r.d > 0) sf = 0; } o.road = r.seg; o.lat = r.lat; o.along = r.along; o.d = r.d; o.bridge = r.seg.k; }
+    const r = this._r || (this._r = {}); this.road(x, z, yRef, r, 4); const t = this.terrain(x, z); let h = t, sf = -1; o.road = null; o.bridge = 0; o.kb = 0; o.tr = 0;
+    if (r.seg) { const y = r.seg.k === 2 ? r.y : r.top; if (r.seg.k === 2 && r.d < 2.8 || r.d < .3 && y > t - .25 || y > t) { h = y; sf = r.d < 0.15 ? (r.seg.e.T.surf || 0) : this.winter ? SURF.powder : 1; if (r.seg.e.city && r.d > 0) sf = 0; if (r.seg.e.track && r.d < .3) { o.h = h; sf = this.race(r, o); h = o.h; } } o.road = r.seg; o.lat = r.lat; o.along = r.along; o.d = r.d; o.bridge = r.seg.k; }
     if (this.blocks.length) { const b = this.block(x, z); if (b && yRef < b.y + 3.2 && !(o.bridge && h > b.y + 2)) { h = b.y + 0.15; sf = SURF.walk; } }
     if (sf < 0) { if (t > yRef + 3) { const q = this.road(x, z, yRef, this._r2 || (this._r2 = {}), 4.5); if (q.seg && q.seg.k === 2) h = q.y; /* between a tunnel's wall and the rock. Anywhere else a hill is a hill */ } sf = this.surfAt(x, z, t); if (h < this.water - 0.05 && h > this.water - 3) sf = SURF.water; }
     o.h = h; o.surf = sf; /* depth of the water over the ground here */ o.wd = this.dry || o.bridge === 2 || h >= this.water ? 0 : this.water - h; o.md = sf === SURF.mud && !o.wd ? this.mud(x, z, r.seg && r.d < .3 ? Math.abs(r.lat) : 1.5) : 0; o.sd = 0; if (this.winter) this.snow(x, z, t, r, sf, o); return o;
@@ -204,7 +210,7 @@ export class Layout {
   line(e, closed) { return this.polyline(e.p, closed, e.t === 'crawl' ? q => q.type === 'trail' : undefined); }
   polyline(list, closed, filter) {
     const ns = list.map(n => typeof n === 'string' ? this.byName[n] : n); const P = []; if (closed) ns.push(ns[0]);
-    for (let i = 0; i < ns.length - 1; i++) { const r = this.route(ns[i], ns[i + 1], filter) || this.route(ns[i], ns[i + 1]); if (!r) { console.warn('no route', list[i], list[i + 1]); continue; } for (const { e, rev } of r) { const S = rev ? [...e.S].reverse() : e.S; S.forEach((s, k) => { if (k === 0 && P.length) return; P.push({ x: s.x, y: s.y, z: s.z, hw: e.T.hw, k: s.k, surf: e.T.surf || 0, city: !!e.city }); }); } }
+    for (let i = 0; i < ns.length - 1; i++) { const r = this.route(ns[i], ns[i + 1], filter) || this.route(ns[i], ns[i + 1]); if (!r) { console.warn('no route', list[i], list[i + 1]); continue; } for (const { e, rev } of r) { const S = rev ? [...e.S].reverse() : e.S; S.forEach((s, k) => { if (k === 0 && P.length) return; P.push({ x: s.x, y: s.y, z: s.z, hw: e.T.race || e.T.hw, k: s.k, surf: e.T.surf || 0, city: !!e.city }); }); } }
     // resample 5m
     const R = [P[0]]; let c = P[0]; for (let i = 1; i < P.length; i++) { let b = P[i], d = Math.hypot(b.x - c.x, b.z - c.z); while (d >= 5) { const t = 5 / d; c = { x: lerp(c.x, b.x, t), y: lerp(c.y, b.y, t), z: lerp(c.z, b.z, t), hw: b.hw, k: b.k, surf: b.surf, city: b.city }; R.push(c); d = Math.hypot(b.x - c.x, b.z - c.z); } }
     const n = R.length, g = i => closed ? R[(i + n) % n] : R[clamp(i, 0, n - 1)]; let X = R.map(p => p.x), Z = R.map(p => p.z);

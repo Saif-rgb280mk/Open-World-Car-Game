@@ -1,6 +1,6 @@
-// The seven worlds. Each is its own geography, road network, architecture, flora, climate and event list.
+// The worlds. Each is its own geography, road network, architecture, flora, climate and event list.
 import { clamp, lerp, sstep, noise, fbm, ridge } from '../core/shared.js';
-import { SURF } from './layout.js';
+import { SURF } from './layout.js'; import { Track, CORNERS } from './track.js';
 const f = (x, z, s, o = 5) => fbm(x / s + 37.2, z / s + 11.7, o), r = (x, z, s, o = 5) => ridge(x / s + 5.3, z / s + 71.1, o);
 const box = (x, z, x0, x1, z0, z1, m) => sstep(-m, 0, Math.min(x - x0, x1 - x, z - z0, z1 - z));
 const rad = (x, z, cx, cz, R, m) => sstep(R + m, R, Math.hypot(x - cx, z - cz));
@@ -254,5 +254,25 @@ MAPS.push({
   events: [
     { t: 'offroad', n: 'Ridge Climb', p: ['s1,0', 'Ri', 'Pass'] }, { t: 'mountain', n: 'Storm Hairpins', p: ['Ga', 'Hut'] }, { t: 'touge', n: 'Raven Descent', p: ['Cirq', 'Ea'] }, { t: 'drift', n: 'Ice Ballet', p: ['Lw', 'Cn', 'Le', 'Cs'], closed: 1 }, { t: 'sprint', n: 'Valley Sprint', p: ['s3,1', 'Ea', 'E'] }, { t: 'circuit', n: 'Lakeshore Rally', p: ['s2,2', 'Sh', 'Ea', 's3,1'], laps: 1 },
     { t: 'offroad', n: 'Powder Bowl', p: ['s1,0', 'Ri', 'Bowl'] }, { t: 'offroad', n: 'Wolf Trail', p: ['Ga', 'Fo', 'Sw'] }, { t: 'trial', n: 'Woodcutter Trial', p: ['Sh', 'So', 'Sw'], off: 1 }, { t: 'checkpoint', n: 'Winter Post', p: ['s1,1', 'Sw', 'So', 'Sh'] }, { t: 'mountain', n: 'High Traverse', p: ['Hut', 'Pass', 'Cirq'] }, { t: 'speed', n: 'Valley Trap', p: ['s3,1', 'Ea'] },
+  ],
+});
+
+/* 8 ───────────── MONTEVERRO: Grand Prix circuit. Track, kerbs, run-off and pits: track.js; drawing and buildings: circuit.js */
+const GP = new Track(0, 0), GPN = { Mid: 380, T1: 757, T2: 1066, T3: 1235, T4: 1385, T5: 1600, Back: 2050, T6: 2400, T7: 2476, T8: 2850, Ridge: 3420, T9: 0, T10: 0, T11: 0 };
+{ const c = GP.corners; GPN.T1 = c[0].s0 + 40; for (let i = 1; i < 11; i++) GPN['T' + (i + 1)] = (c[i].s0 + c[i].s1) / 2; GPN.Back = (c[4].s1 + c[5].s0) / 2; GPN.Ridge = (c[7].s1 + c[8].s0) / 2; }
+MAPS.push({
+  id: 'monteverro', name: 'Monteverro', sub: 'Grand Prix circuit', env: 'Race track, pits, grandstands, floodlights',
+  desc: 'Five kilometres of wide, dark tarmac in the hills: a long start straight, the climbing Serra esses, a tight chicane, a hairpin and painted kerbs that rattle the car. Made for the Formula and GT cars, open to every car.',
+  climate: { clear: 6, cloudy: 3, rain: 2 }, startHour: 14.2, arch: 'track', flora: ['broad', 'pine', 'broad'], tint: { grass: [.86, .98, .70], rock: [.9, .9, .9], sand: [1.1, 1.04, .92] }, water: -60, dry: 1, sea: [.05, .1, .1], snowLine: 999,
+  base(x, z) { const d = Math.hypot(x, z); let h = 46 + 44 * f(x, z, 980, 2) + 3 * f(x, z, 300, 2) * sstep(700, 1100, d); h = lerp(h, 46, box(x, z, GP.P[0].x - 190, GP.P[0].x + 130, GP.P[0].z - 420, GP.P[0].z + 560, 260)); const k = sstep(1050, 2300, d + 160 * f(x, z, 620, 3)); return h + k * (18 + 170 * r(x, z, 1150, 5)); },
+  surf(x, z, h, L) { return L.slope(x, z) > .8 ? S.rock : S.grass; },
+  roads(b) { b.track = GP; const at = Object.entries(GPN).sort((p, q) => p[1] - q[1]), P = GP.P, list = []; const pos = s => { let i = 0; while (i < P.length - 1 && P[i + 1].s <= s) i++; const a = P[i], c = P[(i + 1) % P.length], L = (i + 1 < P.length ? c.s : GP.len) - a.s, t = (s - a.s) / L; return [lerp(a.x, c.x, t), lerp(a.z, c.z, t)]; };
+    b.node('SF', P[0].x, P[0].z, { lap: 0 }); list.push('SF'); let k = 1; for (const [n, s] of at) { while (k < P.length && P[k].s < s - 4) { list.push([P[k].x, P[k].z]); k++; } while (k < P.length && P[k].s <= s + 4) k++; const [x, z] = pos(s); b.node(n, x, z, { lap: s }); list.push(n); } for (; k < P.length; k++) list.push([P[k].x, P[k].z]);
+    b.path('circuit', list, { closed: 1, name: 'Monteverro Grand Prix Circuit', nocarve: 1, noTunnel: 1, bridgeAt: 999 }); },
+  spots: [['Start and Finish', 'SF'], ['Lanterna', 'T1'], ['Serra Esses', 'T3'], ['Belvedere', 'T5'], ['Porta Chicane', 'T6'], ['Curva Grande', 'T8'], ['Tornante Hairpin', 'T9'], ['Ultima', 'T11']],
+  start: ['SF', 'Mid'], garages: ['SF'], shops: [],
+  events: [
+    { t: 'circuit', n: 'Monteverro Grand Prix', p: ['SF', 'T3', 'T6', 'T9'], laps: 3 }, { t: 'circuit', n: 'Sprint Race', p: ['SF', 'T3', 'T6', 'T9'], laps: 2 }, { t: 'circuit', n: 'Endurance Race', p: ['SF', 'T3', 'T6', 'T9'], laps: 8 }, { t: 'trial', n: 'Qualifying Lap', p: ['SF', 'T3', 'T6', 'T9'], closed: 1 }, { t: 'trial', n: 'Serra Sector', p: ['Mid', 'T1', 'T3', 'T5', 'Back'] },
+    { t: 'checkpoint', n: 'Two Lap Chase', p: ['SF', 'T3', 'T6', 'T9'], closed: 1, laps: 2 }, { t: 'drift', n: 'Tornante Slide', p: ['Ridge', 'T9', 'T10', 'T11'] }, { t: 'drag', n: 'Back Straight Drag', p: ['Back', 'T6'] }, { t: 'speed', n: 'Pit Straight Trap', p: ['T11', 'SF', 'Mid'] },
   ],
 });
