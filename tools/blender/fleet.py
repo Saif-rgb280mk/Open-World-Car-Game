@@ -140,7 +140,7 @@ def cut(c, q):
             if b.eval([m], [t])[0, 1] < -f: lo_ = m
             else: hi_ = m
         return (lo_ + hi_) / 2
-    side = [(3.72, w0), (tr, w0 + .08), (tr - (.35 if not c['tailgate'] else .05), w1 - .25), (tr - .9 if not c['tailgate'] else tr - .2, w1), (3.95, w1)]; panel_side = c['car']['id'] == 't_van'
+    side = [(3.72, w0), (tr, w0 + .08), (tr - (.35 if not c['tailgate'] else .05), w1 - .25), (tr - .9 if not c['tailgate'] else tr - .2, w1), (3.95, w1)]; panel_side = False  # the van is a people carrier: glass all round
     if panel_side: x = th_at(.3, 9); side = [(3.72, w0), (x, w0), (x, w1), (3.95, w1)]
     for i, p in enumerate(bp):
         if p is None or panel_side or p < c['dz'] + .3: continue

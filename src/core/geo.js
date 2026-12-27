@@ -14,7 +14,9 @@ export class Geo {
   }
   cyl(x, y, z, r0, r1, h, seg = 8, cap = true) { const b = this.v; for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); this.vert(x + c * r0, y, z + s * r0, c, 0, s, i / seg * r0 * 6, 0); this.vert(x + c * r1, y + h, z + s * r1, c, 0, s, i / seg * r0 * 6, h); } for (let i = 0; i < seg; i++) { const k = b + i * 2; this.i.push(k, k + 1, k + 3, k, k + 3, k + 2); } if (cap && r1 > 0.001) { const m = this.vert(x, y + h, z, 0, 1, 0); for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2; this.vert(x + Math.cos(a) * r1, y + h, z + Math.sin(a) * r1, 0, 1, 0); } for (let i = 0; i < seg; i++) this.i.push(m, m + 2 + i, m + 1 + i); } }
   /** round bar between two points */
-  beam(a, b, r) { this.tube([a, b], r, 6); }
+  beam(a, b, r) { r < .2 ? this.tube([a, b], r, 6) : this.girder(a, b, r); }
+  /** square girder */
+  girder(a, b, r) { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1; const w = d.map(v => v / L); let u = Math.abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]; const s = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]], sl = Math.hypot(...s); for (let i = 0; i < 3; i++) s[i] /= sl; const t = [s[1] * w[2] - s[2] * w[1], s[2] * w[0] - s[0] * w[2], s[0] * w[1] - s[1] * w[0]]; const P = (q, i, j) => [q[0] + (s[0] * i + t[0] * j) * r, q[1] + (s[1] * i + t[1] * j) * r, q[2] + (s[2] * i + t[2] * j) * r]; for (const [i, j, k, l] of [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]]) this.quad(P(a, k, l), P(b, k, l), P(b, i, j), P(a, i, j)); }
   /** round tube along points, shaded smooth; r is a number or one radius per point */
   tube(P, r, seg = 8, cap) {
     const m = P.length, R = i => Array.isArray(r) ? r[i] : r, N = v => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }, X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; let U = null, len = 0; const b0 = this.v;

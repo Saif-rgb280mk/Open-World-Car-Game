@@ -5,7 +5,7 @@ import { Layout, HALF, N, CELL } from './layout.js';
 import { Terrain } from './terrain.js';
 import { buildRoads } from './roads.js';
 import { Sky, buildWater } from './sky.js';
-import { buildCity, buildLandmarks, structMaterial, signAtlas } from './city.js';
+import { buildCity, cityDetail, buildLandmarks, structMaterial, signAtlas } from './city.js';
 import { Props } from './props.js';
 import { Colliders } from './collide.js';
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -33,8 +33,8 @@ export class World {
   setQuality(p) { this.view = p.view; this.sky.setShadow(p); this.sky.moved = 1; this.props.grass(p.grass); this.cityR = 1500 * p.view; this.props.update(this._c || new THREE.Vector3(), new THREE.Vector3(0, 0, 1), this.view, true); }
   update(dt, cam, dir, focus, auto = true) {
     this._c = cam; this.sky.update(dt, focus); if (auto && (this.wt -= dt) < 0) this.pickWeather();
-    this.terrain.update(cam.x, cam.z, this.view, this.warm ? 200 : 1); this.props.update(cam, dir, this.view, this.warm); this.props.mow(cam, dir, this.eye); this.warm = false;
-    if ((this.vc = (this.vc || 0) + 1) % 10 === 0) { const R = this.cityR; for (const m of this.city.children) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) < R + s.radius * 2; } for (const m of this.roads.children) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) < 1300 * this.view + s.radius; } }
+    this.terrain.update(cam.x, cam.z, this.view, this.warm ? 200 : 1); cityDetail(this.city, cam.x, cam.z, this.view); this.props.update(cam, dir, this.view, this.warm); this.props.mow(cam, dir, this.eye); this.warm = false;
+    if ((this.vc = (this.vc || 0) + 1) % 10 === 0) { const R = this.cityR; for (const m of this.city.children) { if (!m.geometry) continue; const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) < R + s.radius * 2; } for (const m of this.roads.children) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) < 1300 * this.view + s.radius; } }
   }
   dispose() { this.water?.userData.free?.(); this.scene.traverse(o => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); this.sky.envRT.dispose(); this.sky.clouds.dispose(); this.sky._pm?.dispose(); this.sky.pmrem.dispose(); this.sky.sun.shadow.map?.dispose(); for (const t in this.props.trees) this.props.trees[t].far?.mesh.material.map.dispose(); }
 }
