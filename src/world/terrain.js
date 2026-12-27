@@ -40,7 +40,7 @@ export class Terrain {
         sDep=vFogDepth; sEye=vFogW-cameraPosition; { /* rock only where the snow cannot lie, everything else is powder; the lake is ice wherever the ground is at its level, which is also how the wheels know */
           float rl=(dot(rk,vec3(.33))-.24)*.5*(1.-mid), hold=wn.y+(n2.r-.5)*.22+(n3.g-.5)*.10-rl*.5; float wR=(1.-smoothstep(.66,.78,hold))*(1.-smoothstep(.80,.9,wn.y)); wR*=1.-.55*smoothstep(.52,.62,n2.g)*far;
           vec3 c; vec2 sg; float sr; float ic=1.-smoothstep(.05,.075,wp.y-uIce); if(ic<.999){ snowAt(wp.xz,smoothstep(.86,.98,wn.y),max(mid*.75,far),c,sg,sr); }
-          if(ic>.001){ vec3 ci; vec2 ig; float ir; float dr=driftK(wp.xz); iceAt(wp.xz,mid,dr,ci,ig,ir); c=mix(c,ci,ic); sg=mix(sg,ig,ic); sr=mix(sr,ir,ic); float nv=max(0.,dot(normalize(cameraPosition-wp),wn)); tRefl=ic*(1.-dr)*clamp(.05+.95*pow(1.-nv,4.),0.,.72)*(1.-smoothstep(.12,.3,ir)*.6); }
+          if(ic>.001){ vec3 ci; vec2 ig; float ir; float dr=driftK(wp.xz); iceAt(wp.xz,mid,dr,ci,ig,ir); c=mix(c,ci,ic); sg=mix(sg,ig,ic); sr=mix(sr,ir,ic); float nv=max(0.,dot(normalize(cameraPosition-wp),wn)); tRefl=ic*(1.-dr)*clamp(.05+.95*pow(max(0.,1.-nv),4.),0.,.72)*(1.-smoothstep(.12,.3,ir)*.6); }
           rutAt(wp.xz,c,sg,sr); c*=mix(1.,.86+.14*n2.r+.10*(n1.g-.5),1.-ic);
           rk=mix(rk,vec3(dot(rk,vec3(.33))),.68)*vec3(.70,.74,.82); vec3 pn=mix(vec3(-sg.x,0.,-sg.y),rn*1.15,wR); tNrm=normalize(wn+pn); c=mix(c,rk,wR); tRgh=mix(sr,.92,wR); diffuseColor.rgb=c; }
         #else

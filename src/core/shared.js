@@ -6,12 +6,26 @@ export const G = {
   uFogCol: { value: new C3(0.6, 0.7, 0.8) }, uFogSun: { value: new C3(1, 0.8, 0.5) }, uFogP: { value: new THREE.Vector4(0.00025, 0.004, 0, 0) },
   uNight: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uMud: { value: new THREE.Color(.19, .145, .1) }, uRain: { value: 0 }, uWind: { value: 0.4 },
   uLampCol: { value: new C3(1.0, 0.72, 0.42) }, uNoise: { value: null }, uAmb: { value: new C3(1, 1, 1) },
-  uCarPos: { value: new V3() }, uCab: { value: [new THREE.Vector4(1e6, 1e6, 0, 1), new THREE.Vector4(.7, 0, 1, 0)] }, uRip: { value: null }, uRipC: { value: new THREE.Vector4(0, 0, 1 / 32, 0) }, uRut: { value: null }, uRutC: { value: new THREE.Vector4(0, 0, 1 / 64, 0) }, uIce: { value: -1e4 }, uBeam: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uLamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
+  uCarPos: { value: new V3() }, uCab: { value: [new THREE.Vector4(1e6, 1e6, 0, 1), new THREE.Vector4(.7, 0, 1, 0)] }, uRip: { value: null }, uRipC: { value: new THREE.Vector4(0, 0, 1 / 32, 0) }, uRut: { value: null }, uRutC: { value: new THREE.Vector4(0, 0, 1 / 64, 0) }, uIce: { value: -1e4 }, uCarSh: { value: null }, uCarM: { value: new THREE.Matrix4() }, uCarK: { value: new THREE.Vector4(0, 1 / 1024, 0, 0) }, uCs: { value: new THREE.Vector4() }, uBeam: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uLamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
 };
 { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; G.uRip.value = G.uRut.value = t; Object.defineProperty(G, 'rip0', { value: t, enumerable: false }); }
 const SC = THREE.ShaderChunk;
+{ const a = 'light.color = directionalLight.color;'; if (!SC.lights_pars_begin.includes(a)) console.warn('sun light hook: three.js changed'); SC.lights_pars_begin = SC.lights_pars_begin.replace(a, `light.color = directionalLight.color;
+#ifdef USE_FOG
+		light.color *= (vCs>0.&&vCs<.5?1.-vCs:1.)*carShadow(vFogW);
+#endif`); }
+// a mirror-smooth surface can return more light than a half-float holds; the overflow showed as black dots inside highlights
+SC.lights_fragment_end += `
+reflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(48.));
+#ifdef USE_CLEARCOAT
+clearcoatSpecularDirect=min(clearcoatSpecularDirect,vec3(48.));
+#endif
+`;
 SC.fog_pars_vertex = `#ifdef USE_FOG
-varying float vFogDepth; varying vec3 vFogW;
+varying float vFogDepth; varying vec3 vFogW; varying float vCs; uniform vec4 uCs; uniform vec3 uSunDir;
+// drifting cloud shadow, worked out per vertex from plain arithmetic, so it costs the picture nothing. uCs: drift x and z, patches per metre, strength
+float csH(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
+float csN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(csH(i),csH(i+vec2(1,0)),f.x),mix(csH(i+vec2(0,1)),csH(i+vec2(1,1)),f.x),f.y); }
 #endif`;
 SC.fog_vertex = `#ifdef USE_FOG
 vFogDepth = -mvPosition.z;
@@ -19,7 +33,7 @@ vFogDepth = -mvPosition.z;
 #ifdef USE_INSTANCING
 fw = instanceMatrix*fw;
 #endif
-vFogW = (modelMatrix*fw).xyz; }
+vFogW = (modelMatrix*fw).xyz; vec2 cq = (vFogW.xz + uSunDir.xz/max(uSunDir.y,.25)*(900.-vFogW.y) )*uCs.z + uCs.xy + 4000.; vCs = uCs.w*smoothstep(.42,.66, csN(cq)*.68 + csN(cq*2.3+17.)*.32); }
 #endif`;
 SC.fog_pars_fragment = `
 uniform vec3 uFogCol,uFogSun,uSunDir; uniform vec4 uFogP;
@@ -32,7 +46,11 @@ vec3 atmFog(vec3 col, vec3 wp){
   return mix(col, mix(uFogCol,uFogSun,s*0.75), clamp(f,0.0,1.0));
 }
 #ifdef USE_FOG
-varying float vFogDepth; varying vec3 vFogW;
+varying float vFogDepth; varying vec3 vFogW; varying float vCs;
+uniform sampler2DShadow uCarSh; uniform mat4 uCarM; uniform vec4 uCarK;
+// the player's car has a shadow map of its own, wrapped tightly round it (game/carshadow.js): sharp at the tyres, softer the further the shadow falls
+float carShadow(vec3 w){ if(uCarK.x<.5) return 1.; vec3 gn=cross(dFdx(w),dFdy(w)); gn/=max(length(gn),1e-12); if(dot(gn,cameraPosition-w)<0.) gn=-gn; vec4 q=uCarM*vec4(w+gn*uCarK.w,1.); vec3 p=q.xyz; vec2 e=abs(p.xy-.5); if(!(max(e.x,e.y)<.49&&p.z<1.&&p.z>0.)) return 1.;
+  float r=uCarK.y*(1.+clamp((p.z-uCarK.z)*70.,0.,9.)), s=0.; for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) s+=texture(uCarSh,vec3(p.xy+vec2(i,j)*r*1.35,p.z-.00025))*(i==0?2.:1.)*(j==0?2.:1.); return s/16.; }
 #endif`;
 SC.fog_fragment = `#ifdef USE_FOG
 gl_FragColor.rgb = atmFog(gl_FragColor.rgb, vFogW);
@@ -46,6 +64,8 @@ gl_FragColor.rgb = atmFog(gl_FragColor.rgb, vFogW);
   #undef SHT
   vec2 eb = abs(shadowCoord.xy-.5)*2.; shadow = mix(shadow,1.,smoothstep(.86,1.,max(eb.x,eb.y)));` + S.slice(b + 8); }
 THREE.Material.prototype.onBeforeCompile = function (s) { Object.assign(s.uniforms, G); };
+/** rain: rings that spread from drops, one drop per 30 cm cell. Used by the road and by its reflections, so both ripple together */
+export const RING_GLSL = `vec2 rings(vec2 w){ vec2 g=w*3.2, id=floor(g), q=fract(g)-.5; float a=fract(sin(dot(id,vec2(12.9898,78.233)))*43758.5453), b=fract(a*57.31), t=fract(uTime*1.25+a); q+=.3*(vec2(a,b)-.5); float r=length(q); return q/(r+1e-3)*sin((r-t*.46)*50.)*smoothstep(.10,0.,abs(r-t*.46))*(1.-t)*(1.-t)*1.4; }`;
 export const LAMP_GLSL = `uniform vec4 uLamps[4]; uniform vec3 uLampCol;
 void lampLight(vec3 N,vec3 wp,vec3 alb,inout vec3 df,inout vec3 sp){ vec3 V=normalize(cameraPosition-wp); for(int i=0;i<4;i++){ vec3 d=uLamps[i].xyz-wp; float r2=dot(d,d); vec3 l=d/sqrt(r2+.01); float at=uLamps[i].w/(1.+r2*.018); df+=alb*uLampCol*at*(max(dot(N,l),0.)*2.1+.26*(.75-.25*N.y)); sp+=uLampCol*at*(pow(max(dot(N,normalize(l+V)),0.),240.)*8.+pow(max(dot(N,normalize(l+V)),0.),24.)*.16); } }`;
 /** Patch a built-in material. ops: {vPars,vMain,fPars, rep:[[needle,replacement(frag)]], vrep, uniforms} */

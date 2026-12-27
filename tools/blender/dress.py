@@ -305,6 +305,12 @@ def trims(c, at, curve, T, B, RX, RY, RZ):
         if off:
             for s in (1, -1):
                 for zz in (z - .05, gc + .3): q2, _ = at('side', (-f0 + .03, zz)); q2 is not None and B((s * (q2.x + .008), q2.y, q2.z), (.022, .1, .045), 'plastic', .006)
+    if g('bumper'): # chrome bumpers of the classics: a round-edged bar on two irons with over-riders
+        for view, v, top in (('front', g('bumper'), S['noseY']), ('rear', .22, S['tailY'])):
+            z = lerp(gc, top, v); P = curve(view, [(x * hw, z) for x in np.linspace(-.93, .93, 41)], .045)
+            for dz_, r in ((.018, .021), (0, .024), (-.018, .021)): T('bump', [p + Vector((0, 0, dz_)) for p in P], r, 'chrome', 10)
+            for x in (-.42, .42):
+                q, n = at(view, (x * hw, z)); q is not None and B((q + n * .07), (.034, .045, .135), 'chrome', .015, None, O, 3)
     if chrome: [T('waist', [Vector((s * q.x, q.y, q.z)) for q in curve('side', [(y, float(bz(y)) + .015) for y in np.linspace(-c['doors'][0][0], -c['doors'][-1][1], 20)], .003)], .006, 'chrome', 6) for s in (1, -1)]
     # wipers
     q0 = [at('front', (x, z)) for x, z in ()]
@@ -348,7 +354,7 @@ def trims(c, at, curve, T, B, RX, RY, RZ):
                 o = Vector((x, yF - .075, zb + .235)); O.extend([lathe('pod', [(.012, .06), (.05, .048), (.078, .016), (.082, -.012), (.078, -.02), (.072, -.016)], M['gloss'], 32, o, (0, 1, 0)), lathe('pbowl', [(.072, .002), (.052, -.016), (.024, -.03), (0, -.032)], M['bowl'], 28, o + Vector((0, -.006, 0)), (0, -1, 0)), lathe('pled', [(.02, -.014), (.017, -.004), (0, -.003)], M['head'], 18, o + Vector((0, -.006, 0)), (0, -1, 0))])
         if g('snork'):
             xs = -(hw * c['rw'] + .05); y = -(c['cz'] - .12); T('snorkel', ck.spline([(-hw * .93, y - .36, c['cy'] - .1), (-hw * .97, y - .16, c['cy'] - .02), (xs - .06, y + .02, c['cy'] + .12), (xs - .02, -(c['wsT'] + .03), H - .16), (xs - .015, -(c['wsT'] + .0), H + .08)], 6), .036, 'plastic', 14); B((xs - .015, -(c['wsT'] + .03), H + .13), (.1, .13, .11), 'plastic', .02)
-        zr2 = H + .1; yb = -c['roofR'] - .55
+        zr2 = H + (.1 if not c['bed'] else -.02); yb = -c['roofR'] - .55
         if g('boards'):
             for k, m in ((0, 'red'), (1, 'gloss')): B((-hw * .42, yb - .1, zr2 + .03 + .045 * k), (.3, 1.05, .034), m, .012); [B((-hw * .42 + u, yb - .1 + v, zr2 + .05 + .045 * k), (.035, .05, .014), m, .004) for u in (-.09, 0, .09) for v in np.linspace(-.42, .42, 8)]
             T('shaft', [(hw * .5, yb - .55, zr2 + .03), (hw * .5, yb + .22, zr2 + .03)], .016, 'steel', 10); B((hw * .5, yb + .34, zr2 + .035), (.2, .28, .02), 'red', .01); B((hw * .12, yb, zr2 + .11), (.42, .62, .2), 'plastic', .03); B((hw * .12, yb, zr2 + .215), (.44, .64, .02), 'gloss', .008)
@@ -387,13 +393,13 @@ def under(c, T, B, RX, RY, RZ):
     T('prop', [(0, .22, fy + .02), (0, ax - .12, wrR + .02)], .034, 'steel', 12); T('prop2', [(-.12, -.05, fy), (-.14, -ax + .1, wr)], .028, 'steel', 12); q = [(-.2, -ax + .2, fy + .1), (-.26, -.6, fy + .02), (-.3, .3, fy + .02), (-.34, .9, fy + .07)]; T('exh', ck.spline(q, 6), .028, 'rust', 10); O.append(lathe('muffler', [(0, -.3), (.1, -.29), (.115, -.26), (.115, .26), (.1, .29), (0, .3)], M['rust'], 24, (-.3, -zR - .26, fy + .1), (1, 0, 0)))
 def cabin(c, T, B, RX, RY, RZ):
     S, g, hw, M, O, H, gc, b = c['S'], c['g'], c['hw'], c['M'], c['O'], c['H'], c['gc'], c['b']; off, race = c['off'], c['race']; cz, cy, dz = c['cz'], c['cy'], c['dz']; drv = .37 * hw / .95; fl = gc + .09 if not off else gc + .21; ym = lerp(-c['cz'], -c['wsT'], 1.15)
-    head = H - .06; hs = min(1.02, (head - fl - .03) / .99); ys = ym + (.36 if not off else .3); wh = c['cw'] * hw
+    head = H - .06; hs = min(1.02, (head - fl - .03) / .99); ys = ym + .36 if not off else ym + .3 if c['trail'] else max(ym + .3, .77 - c['cz']); wh = c['cw'] * hw
     zt = lambda y: float(b.eval([6], [11])[0, 2])
     def seat(x, y, k=1., rot=0.):
         m = Matrix.Translation((x, y, fl)) @ Matrix.Diagonal((.94, .92, hs * k, 1)) @ Matrix.Translation((0, .28, -.094)); put(c, 'seat', m, lambda p: (p[:, 1] < -.03) & (np.abs(p[:, 0]) < .36), {'accent': 'accent' if race or g('sportSeat') or c['car']['cls'] in 'SX' else 'leather', 'satin': 'gloss'})
     seat(drv, ys); 
     if not race or c['car']['cat'] == 'Race' and c['car']['id'] == 'raidenRC': seat(-drv, ys)
-    if g('bp2') is not None or off and c['car']['id'] not in ('buggy', 'raptor'): B((0, ys + .84, fl + .22), (hw * 1.3, .48, .16), 'leather', .05, RX(.08), O, 3); B((0, ys + 1.12, fl + .5), (hw * 1.3, .14, .52), 'leather', .05, RX(-.24), O, 3); [B((s * .34, ys + 1.22, fl + .82), (.24, .08, .13), 'leather', .035, RX(-.2), O, 3) for s in (1, -1)]
+    if not race and (g('bp2') is not None or off): yr = min(ys, -dz - 1.36); B((0, yr + .84, fl + .22), (hw * 1.3, .48, .16), 'leather', .05, RX(.08), O, 3); B((0, yr + 1.12, fl + .5), (hw * 1.3, .14, .52), 'leather', .05, RX(-.24), O, 3); [B((s * .34, yr + 1.22, fl + .82), (.24, .08, .13), 'leather', .035, RX(-.2), O, 3) for s in (1, -1)]
     B((0, (-c['cz'] - dz) / 2, fl - .02), (hw * 1.62, dz * -1 + cz + .1, .03), 'cloth', .004)
     # dashboard stand-in, seen only from outside at a distance; the hero car gets the real cabin of cab.py instead
     a0 = len(O)
@@ -408,6 +414,7 @@ def cabin(c, T, B, RX, RY, RZ):
         x = s * wh * .985; c0_ = max(ys - .675, -c['cz'] + .05); B((x, (c0_ + ys + .375) / 2, fl + (cy - fl) * .5), (.03, ys + .375 - c0_, (cy - fl) * .92), 'leather', .012); B((x - s * .035, ys - .1, fl + (cy - fl) * .6), (.07, .5, .05), 'leather', .02, None, O, 3); B((x - s * .02, ys - .45, fl + (cy - fl) * .82), (.012, .13, .02), 'satin', .005)
     T('col', [(drv, yd + .1, dy - .09), (drv, yd + .31, dy - .045)], .032, 'leather', 12)
     B((0, ym - .06, H - .16), (.23, .03, .06), 'gloss', .014); B((0, ym - .044, H - .16), (.215, .002, .05), 'mirror', .001)
+    n0 = sum(o is not None for o in O[:a0]); O[:] = [o for o in O if o is not None]; a0 = n0
     c.setdefault('opt', {})['dash'] = O[a0:] + [o for o in O[:a0] if o.name.startswith('liner')]; del O[a0:]; O[:] = [o for o in O if not o.name.startswith('liner')]
     meta = c['meta']; meta['wheelPos'] = [drv, dy - .035, -(yd + .335)]; meta['gauge'] = {'x': drv, 'y': dy + .012, 'z': -(yd + .165)}; meta['eye'] = [drv, min(fl + .99 * hs - .12, H - .19), -(ys + .13)]
     if race or car_is(c, 'buggy'):

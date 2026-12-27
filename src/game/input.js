@@ -11,7 +11,7 @@ export class Input {
   constructor(g, root) { this.g = g; this.root = root; this.k = {}; this.t = { gas: 0, brake: 0, hb: 0, nos: 0, l: 0, r: 0, st: 0 }; this.o = { thr: 0, brk: 0, steer: 0, hb: 0, nos: false, up: 0, dn: 0, analog: 0 }; this.act = g.action.bind(g); this.tilt = 0; this.keys(); this.build(); this.isTouch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0; }
   get set() { return this.g.save.d.set; }
   keys() {
-    const A = { KeyC: 'cam', KeyM: 'map', Escape: 'pause', KeyH: 'horn', KeyL: 'lights', KeyI: 'engine', KeyQ: 'indL', KeyE: 'indR', KeyT: 'gear', KeyR: 'reset', KeyB: 'back', KeyN: 'rgDn', KeyJ: 'rgUp', KeyV: 'cc', BracketRight: 'ccUp', BracketLeft: 'ccDn', KeyP: 'photo' }; const GAME = /^(Arrow|Space|Key|Shift)/;
+    const A = { KeyC: 'cam', KeyM: 'map', Escape: 'pause', KeyH: 'horn', KeyL: 'lights', KeyI: 'engine', KeyQ: 'indL', KeyE: 'indR', KeyT: 'gear', KeyR: 'reset', KeyB: 'back', KeyN: 'rgDn', KeyJ: 'rgUp', KeyV: 'cc', BracketRight: 'ccUp', BracketLeft: 'ccDn', KeyP: 'photo', KeyK: 'film', KeyO: 'look' }; const GAME = /^(Arrow|Space|Key|Shift)/;
     addEventListener('keydown', e => { if (e.target.matches?.('input,select,textarea')) return; if (this.g.driving && GAME.test(e.code) && !e.metaKey && !e.ctrlKey) e.preventDefault(); if (e.repeat) return; this.k[e.code] = 1; this.g.audio.start(); this.last = 'key'; if (e.code === 'KeyX' || e.code === 'Period') this.o.up = 1; if (e.code === 'KeyZ' || e.code === 'Comma') this.o.dn = 1; const a = A[e.code]; if (a) this.act(a, 1); });
     addEventListener('keyup', e => { this.k[e.code] = 0; const a = A[e.code]; if (a === 'horn' || a === 'back') this.act(a, 0); }); addEventListener('blur', () => { this.k = {}; this.clear(); });
   }

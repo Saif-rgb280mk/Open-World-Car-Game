@@ -8,6 +8,8 @@ function make(n, fn, srgb, an) { const d = new Uint8Array(n * n * 4), o = [0, 0,
 function hmap(n, f) { const h = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) h[y * n + x] = f(x / n, y / n, x, y); return h; }
 function normalFrom(h, n, s, extra) { return make(n, (u, v, o, x, y) => { const a = h[y * n + (x + 1) % n] - h[y * n + (x - 1 + n) % n], b = h[((y + 1) % n) * n + x] - h[((y - 1 + n) % n) * n + x]; const nx = -a * s, ny = -b * s, l = 1 / Math.hypot(nx, ny, 1); o[0] = (nx * l * 0.5 + 0.5) * 255; o[1] = (ny * l * 0.5 + 0.5) * 255; o[2] = (l * 0.5 + 0.5) * 255; o[3] = extra ? extra(x, y) * 255 : 255; }); }
 export const TX = {};
+/** 0..1 how much of a puddle stands here: the same mask the road is drawn with (world/roads.js) */
+export function puddle(x, z, wet) { if (!TX.noise || wet < .05) return 0; const d = TX.noise.image.data, a = (u, v) => { u = (u - Math.floor(u)) * 256; v = (v - Math.floor(v)) * 256; const i = u | 0, j = v | 0, p = u - i, q = v - j, g = (i, j) => d[((j & 255) * 256 + (i & 255)) * 4 + 3]; return ((g(i, j) * (1 - p) + g(i + 1, j) * p) * (1 - q) + (g(i, j + 1) * (1 - p) + g(i + 1, j + 1) * p) * q) / 255; }; return sstep(.605, .665, a(x * .0113, z * .0113) * .55 + a(x * .06, z * .06) * .45 + .18 * (wet - .5)); }
 export function buildTextures() {
   // R,G,B,A = four independent fbm/noise channels, used by shaders everywhere
   TX.noise = make(256, (u, v, o) => { o[0] = 128 + 210 * fbm(u * 4, v * 4, 5, 4); o[1] = 128 + 210 * fbm(u * 8 + 31, v * 8 + 7, 4, 8); o[2] = 255 * ridge(u * 8, v * 8, 1) * 0 + 128 + 200 * noise(u * 32, v * 32, 32); o[3] = 128 + 210 * fbm(u * 16 + 3, v * 16 + 61, 4, 16); });

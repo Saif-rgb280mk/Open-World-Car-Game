@@ -1,15 +1,17 @@
 // Renderer + HDR post pipeline: MSAA HDR -> SSR (wet roads) -> AO -> god rays -> bloom -> tonemap/grade -> edge smoothing + sharpening at full canvas resolution.
 import * as THREE from 'three';
-import { G, clamp } from './shared.js';
+import { G, clamp, RING_GLSL } from './shared.js'; import { EV0 } from '../world/grade.js';
 /** the canvas is always drawn at the device pixel ratio, capped here; `scale` only shrinks the 3D scene, never the output */
 export const MAX_DPR = 2;
 export const PRESETS = {
-  low: { name: 'Low', scale: 0.75, msaa: 0, shadow: 1536, shadowR: 55, ssr: 0, ao: 0, rays: 0, bloom: 4, grass: 3500, view: 0.65, envRes: 0, carDetail: 1, traffic: 10, fine: 3, peds: 10, clouds: 0, sharp: .7 },
-  high: { name: 'High', scale: 1, msaa: 4, shadow: 2560, shadowR: 72, ssr: 16, ao: 1, rays: 1, bloom: 5, grass: 16000, view: 1, envRes: 128, carDetail: 1, traffic: 18, fine: 7, peds: 24, clouds: 1, sharp: .45 },
-  ultra: { name: 'Ultra', scale: 1, msaa: 4, shadow: 4096, shadowR: 100, ssr: 28, ao: 1, rays: 1, bloom: 6, grass: 30000, view: 1.35, envRes: 160, carDetail: 1, traffic: 26, fine: 12, peds: 40, clouds: 1, sharp: .4 },
+  low: { name: 'Low', scale: 0.75, msaa: 0, shadow: 1024, shadowR: 40, carSh: 512, ssr: 0, ao: 0, rays: 0, bloom: 3, grass: 3500, view: 0.65, envRes: 0, carDetail: 1, traffic: 10, fine: 3, peds: 10, clouds: 0, sharp: .7 },
+  high: { name: 'High', scale: 1, msaa: 4, shadow: 2048, shadowR: 58, carSh: 1024, ssr: 16, ao: 1, rays: 1, bloom: 5, grass: 16000, view: 1, envRes: 128, carDetail: 1, traffic: 18, fine: 7, peds: 24, clouds: 1, sharp: .45 },
+  ultra: { name: 'Ultra', scale: 1, msaa: 4, shadow: 4096, shadowR: 90, carSh: 2048, ssr: 28, ao: 1, rays: 1, bloom: 6, grass: 30000, view: 1.35, envRes: 160, carDetail: 1, traffic: 26, fine: 12, peds: 40, clouds: 1, sharp: .4 },
 };
 /** what Automatic adds to High when the phone has measured headroom */
-export const PLUS = { name: 'High+', shadow: 3072, shadowR: 80, ssr: 26, bloom: 6, grass: 26000, view: 1.2, peds: 32, traffic: 22 };
+export const PLUS = { name: 'High+', shadow: 2560, shadowR: 68, carSh: 1024, ssr: 26, bloom: 6, grass: 26000, view: 1.2, peds: 32, traffic: 22 };
+/** Ultra gives these back first, in this order, when the graphics chip cannot hold the frame rate: far shadows, far grass and view distance are hard to spot while driving, a soft picture is not */
+export const TRIM = [{ shadow: 3072, shadowR: 78, carSh: 1024, ssr: 22, grass: 23000, view: 1.18, traffic: 22, peds: 32 }, { shadow: 2048, shadowR: 58, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24, fine: 8 }];
 /** render-scale steps the governor may use. The last one is the floor: below it the picture looks soft */
 const STEPS = [1, .88, .76];
 const VS = `varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
@@ -30,14 +32,18 @@ export class Gfx {
   }
   build() {
     const g = this;
-    g.mSSR = pass(`varying vec2 vUv;uniform sampler2D tCol;uniform vec2 uRes;uniform mat4 uV;uniform float uTime;${DEPTH}
+    // Wet-road reflections. Only pixels the road marked as wet (in alpha) are traced. A hit is refined by halving, so few steps still give a clean edge; a miss keeps the sky
+    // reflection the road already has. Drawn at half size into its own target and mixed in, so the picture itself is never softened.
+    g.mSSR = pass(`varying vec2 vUv;uniform sampler2D tCol;uniform vec2 uRes;uniform mat4 uV,uVI;uniform float uTime,uRain;${DEPTH}
+    ${RING_GLSL}
     void main(){vec4 c=texture2D(tCol,vUv);float refl=1.-c.a;gl_FragColor=vec4(0.);if(refl<.02)return;
-      vec3 p=vpos(vUv);if(p.z<-220.)return;vec3 v=normalize(p);vec3 up=normalize((uV*vec4(0.,1.,0.,0.)).xyz);
-      vec3 r=reflect(v,up);float n=ign(gl_FragCoord.xy);float st=.35+.012*-p.z;vec3 q=p+up*.05;vec3 hit=vec3(0.);float h=0.;vec2 huv;
-      for(int i=0;i<STEPS;i++){vec3 s=q+r*st*(float(i)+n+.4);st*=1.13;vec4 cp=uP*vec4(s,1.);vec2 u=cp.xy/cp.w*.5+.5;
-        if(u.x<0.||u.x>1.||u.y>1.||u.y<0.||cp.w<0.)break;float z=vpos(u).z;float dz=z-s.z;if(dz>0.&&dz<st*2.2+.5){huv=u;h=1.;break;}}
-      if(h>.5){float e=smoothstep(0.,.08,huv.x)*smoothstep(1.,.92,huv.x)*smoothstep(1.,.9,huv.y);vec3 cc=texture2D(tCol,huv).rgb;gl_FragColor=vec4(min(cc,vec3(12.)),e);} }`.replace('STEPS', 'STEPS'),
-      { tCol: T(), tDepth: T(), uPI: T(), uP: T(), uV: T(), uRes: { value: new THREE.Vector2() }, uTime: G.uTime }, { defines: { STEPS: 20 } });
+      vec3 p=vpos(vUv);if(p.z<-220.)return;vec3 v=normalize(p),wn=vec3(0.,1.,0.);if(uRain>.02&&p.z>-30.){vec2 k=rings((uVI*vec4(p,1.)).xz)*.10*uRain*(1.+p.z/30.);wn=normalize(vec3(k.x,1.,k.y));}vec3 up=normalize((uV*vec4(wn,0.)).xyz);
+      vec3 r=reflect(v,up);float n=ign(gl_FragCoord.xy),st=.30+.012*-p.z,t0=0.,t1=0.,h=0.;vec3 q=p+up*.04;vec2 huv;
+      for(int i=0;i<STEPS;i++){t1=st*(float(i)+n*.8+.3);vec3 s=q+r*t1;st*=1.13;vec4 cp=uP*vec4(s,1.);vec2 u=cp.xy/cp.w*.5+.5;
+        if(u.x<0.||u.x>1.||u.y>1.||u.y<0.||cp.w<0.)break;float dz=vpos(u).z-s.z;if(dz>0.&&dz<st*2.2+.5){h=1.;break;}t0=t1;}
+      if(h>.5){for(int i=0;i<4;i++){float m=(t0+t1)*.5;vec3 s=q+r*m;vec4 cp=uP*vec4(s,1.);vec2 u=cp.xy/cp.w*.5+.5;if(vpos(u).z>s.z)t1=m;else t0=m;}vec3 s=q+r*t1;vec4 cp=uP*vec4(s,1.);huv=cp.xy/cp.w*.5+.5;
+        float e=smoothstep(0.,.10,huv.x)*smoothstep(1.,.90,huv.x)*smoothstep(1.,.88,huv.y)*smoothstep(110.,55.,t1);vec3 cc=texture2D(tCol,huv).rgb;gl_FragColor=vec4(min(cc,vec3(12.))*e,e);} }`,
+      { tCol: T(), tDepth: T(), uPI: T(), uP: T(), uV: T(), uVI: T(), uRain: G.uRain, uRes: { value: new THREE.Vector2() }, uTime: G.uTime }, { defines: { STEPS: 20 } });
     g.mAO = pass(`varying vec2 vUv;uniform vec2 uRes;${DEPTH}
     void main(){vec3 p=vpos(vUv);if(p.z<-140.){gl_FragColor=vec4(1.);return;}vec3 n=normalize(cross(dFdx(p),dFdy(p)));ivec2 g4=ivec2(gl_FragCoord.xy)&3;int b4=((g4.x^g4.y)&1)*8+(g4.y&1)*4+(((g4.x^g4.y)>>1)&1)*2+((g4.y>>1)&1);float a=float(b4)*.3927;float o=0.;float R=.9;
       float sr=clamp(R*uP[1][1]*.5/-p.z,.004,.18);for(int i=0;i<10;i++){float t=(float(i)+.5)/10.;float an=a+float(i)*2.4;vec2 u=vUv+vec2(cos(an)*uRes.y/uRes.x,sin(an))*t*sr;vec3 d=vpos(u)-p;float l=length(d);o+=max(0.,dot(n,d/max(l,1e-3))-.12)*smoothstep(R*1.6,R*.2,l);}
@@ -48,31 +54,41 @@ export class Gfx {
     g.mRays = pass(`varying vec2 vUv;uniform sampler2D tCol,tDepth;uniform vec2 uSun;uniform float uAmt;
     void main(){vec2 d=(uSun-vUv)/28.;vec2 u=vUv;float w=1.;vec3 s=vec3(0.);u+=d*fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.067,.0058))));for(int i=0;i<28;i++){vec2 c=clamp(u,0.,1.);float k=step(.99999,texture2D(tDepth,c).x);s+=min(texture2D(tCol,c).rgb,vec3(6.))*k*w*smoothstep(.75,.0,distance(c,uSun));w*=.955;u+=d;}gl_FragColor=vec4(s*uAmt/28.,1.);}`,
       { tCol: T(), tDepth: T(), uSun: { value: new THREE.Vector2() }, uAmt: { value: 0 } });
-    g.mDown = pass(`varying vec2 vUv;uniform sampler2D t;uniform vec2 px;uniform float uFirst;
-    vec3 s(vec2 o){vec3 c=min(texture2D(t,vUv+o*px).rgb,vec3(40.));if(uFirst>.5){float l=max(c.r,max(c.g,c.b));c*=max(0.,l-.95)/max(l,1e-4);c/=1.+l*.04;}return c;}
-    void main(){vec3 c=s(vec2(0.))*.25;c+=(s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.125;c+=(s(vec2(-2,0))+s(vec2(2,0))+s(vec2(0,-2))+s(vec2(0,2)))*.0625;gl_FragColor=vec4(c,1.);}`, { t: T(), px: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
+    g.mDown = pass(`varying vec2 vUv;uniform sampler2D t;uniform vec2 px;uniform float uFirst,uThr;
+    vec3 s(vec2 o){vec3 c=min(texture2D(t,vUv+o*px).rgb,vec3(40.));if(uFirst>.5){float l=max(c.r,max(c.g,c.b)),k=clamp(l-uThr+.15,0.,.3);k=max(k*k/.6,l-uThr);c*=k/max(l,1e-4);c/=1.+l*.06;}return c;}
+    void main(){vec3 c=s(vec2(0.))*.25;c+=(s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.125;c+=(s(vec2(-2,0))+s(vec2(2,0))+s(vec2(0,-2))+s(vec2(0,2)))*.0625;gl_FragColor=vec4(c,1.);}`, { t: T(), px: { value: new THREE.Vector2() }, uFirst: { value: 0 }, uThr: { value: .95 } });
+    // how bright the scene is on average, one pixel, blended with its own past: the eye adapting, without ever reading back from the graphics chip
+    g.mEye = pass(`varying vec2 vUv;uniform sampler2D t;uniform float uK;
+    void main(){float s=0.,w=0.;for(int i=0;i<8;i++)for(int j=0;j<6;j++){vec2 u=(vec2(i,j)+.5)/vec2(8.,6.);float k=1.-.6*length(u-.5);s+=log2(clamp(dot(texture2D(t,u).rgb,vec3(.2126,.7152,.0722)),.0005,16.))*k;w+=k;}gl_FragColor=vec4(vec3(s/w),uK);}`, { t: T(), uK: { value: 1 } }, { transparent: true });
     g.mUp = pass(`varying vec2 vUv;uniform sampler2D t;uniform vec2 px;uniform float k;
     void main(){vec3 c=texture2D(t,vUv).rgb*.25;for(int i=0;i<4;i++){float a=float(i)*1.5708;vec2 d=vec2(cos(a),sin(a));c+=texture2D(t,vUv+d*px).rgb*.125;c+=texture2D(t,vUv+(d+vec2(-d.y,d.x))*px).rgb*.0625;}gl_FragColor=vec4(c*k,1.);}`,
       { t: T(), px: { value: new THREE.Vector2() }, k: { value: 1 } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
-    g.mFinal = pass(`varying vec2 vUv;uniform sampler2D tCol,tBloom,tSSR,tAO,tRays,tDepth;uniform vec2 px,pxH;uniform float uExp,uBloom,uSSR,uAO,uRays,uBlur,uCA,uTime,uSat,uVig,uFlash;uniform vec3 uLift,uGain;uniform float uRainLens;
+    g.mFinal = pass(`varying vec2 vUv;uniform sampler2D tCol,tBloom,tSSR,tAO,tRays,tDepth;uniform vec2 px,pxH;uniform float uExp,uBloom,uSSR,uAO,uRays,uBlur,uCA,uTime,uSat,uVig,uFlash;uniform vec3 uLift,uGain;uniform float uRainLens;uniform sampler2D tEye;uniform float uFilm,uEv,uCon,uVib,uBlk,uKey,uAuto,uSatF;uniform vec3 uWB,uShT,uHiT;
+    // ACES filmic (reference and output transform fit by S. Hill, the same curve as three.js ACESFilmicToneMapping)
+    vec3 aces(vec3 c){c=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*c;c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);}
+    vec3 srgb(vec3 c){return mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));}
+    vec3 film(vec3 c){float ev=uEv;if(uAuto>.0)ev*=clamp(pow(uKey/exp2(texture2D(tEye,vec2(.5)).r+log2(uEv)),uAuto),.72,1.4);
+      c=srgb(aces(c*uWB*ev));c=mix(c,c*c*(3.-2.*c),uCon);float l=dot(c,vec3(.2126,.7152,.0722)),mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b));
+      c=mix(vec3(l),c,uSatF*(1.-uVib*smoothstep(.3,.95,(mx-mn)/(mx+.06))));c+=uShT*(1.-smoothstep(0.,.6,l))*smoothstep(-.12,.12,l);c*=mix(vec3(1.),uHiT,smoothstep(.45,1.,l));c=max(c,0.);return c+uBlk*(1.-c)*(1.-c)*(1.-c);}
     vec3 tm(vec3 x){ // filmic with preserved hue in highlights
       x*=uExp;float pk=max(x.r,max(x.g,x.b));x=mix(x,vec3(dot(x,vec3(.2126,.7152,.0722))),clamp((pk-2.)*.05,0.,.45));
       vec3 a=x*(x*2.51+.03);vec3 b=x*(x*2.43+.59)+.14;return clamp(a/b,0.,1.);}
     float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
     void main(){vec2 uv=vUv;vec2 c=uv-.5;float e=dot(c,c);
       vec4 b=texture2D(tCol,uv);vec3 col=b.rgb;
-      if(uSSR>.5&&b.a<.985){vec4 r=vec4(0.);for(int i=-2;i<=2;i++)r+=texture2D(tSSR,uv+vec2(0.,float(i)*1.4)*pxH);r/=5.;if(r.a>.01)col=mix(col,r.rgb/r.a,clamp((1.-b.a)*r.a,0.,1.));}
+      if(uSSR>.5&&b.a<.985){vec4 r=vec4(0.);float sp=mix(5.,.9,smoothstep(.10,.34,1.-b.a));for(int i=-2;i<=2;i++)r+=texture2D(tSSR,uv+vec2(0.,float(i)*sp)*pxH);r/=5.;/* damp asphalt pulls lights into upright streaks, puddles stay clear */if(r.a>.01)col=mix(col,r.rgb/r.a,clamp((1.-b.a)*r.a,0.,1.));}
       if(uAO>.5){float a=texture2D(tAO,uv).r;col*=mix(a,1.,clamp(dot(col,vec3(.2)),0.,.6));}
       if(uBlur>.001){vec3 s=col;float w=1.;float amt=uBlur*smoothstep(.03,.4,e);float j=h(uv+fract(uTime));for(int i=1;i<7;i++){vec2 u=uv-c*amt*(float(i)-j)/7.;s+=texture2D(tCol,u).rgb;w+=1.;}col=s/w;}
       if(uCA>.001){col.r=mix(col.r,texture2D(tCol,uv-c*e*uCA).r,.8);col.b=mix(col.b,texture2D(tCol,uv+c*e*uCA).b,.8);}
-      vec3 bl=texture2D(tBloom,uv).rgb;col+=bl*uBloom;if(uRays>.0){vec2 o=px*3.;col+=(texture2D(tRays,uv+o).rgb+texture2D(tRays,uv-o).rgb+texture2D(tRays,uv+vec2(o.x,-o.y)).rgb+texture2D(tRays,uv+vec2(-o.x,o.y)).rgb+texture2D(tRays,uv+vec2(o.x*2.,0.)).rgb+texture2D(tRays,uv-vec2(o.x*2.,0.)).rgb+texture2D(tRays,uv+vec2(0.,o.y*2.)).rgb+texture2D(tRays,uv-vec2(0.,o.y*2.)).rgb)*.125;}
-      col=tm(col);
+      vec3 bl=texture2D(tBloom,uv).rgb;col+=bl*uBloom*(uFilm>.5?.5:1.);if(uRays>.0){vec2 o=px*3.;col+=(texture2D(tRays,uv+o).rgb+texture2D(tRays,uv-o).rgb+texture2D(tRays,uv+vec2(o.x,-o.y)).rgb+texture2D(tRays,uv+vec2(-o.x,o.y)).rgb+texture2D(tRays,uv+vec2(o.x*2.,0.)).rgb+texture2D(tRays,uv-vec2(o.x*2.,0.)).rgb+texture2D(tRays,uv+vec2(0.,o.y*2.)).rgb+texture2D(tRays,uv-vec2(0.,o.y*2.)).rgb)*.125;}
+      if(uFilm>.5)col=film(col);else{col=tm(col);
       col=pow(col,vec3(1./2.2));
       col=clamp(col,0.,1.);col=mix(col,col*col*(3.-2.*col),.34);float l=dot(col,vec3(.299,.587,.114));col=mix(vec3(l),col,uSat);
-      col=col*uGain+uLift*(1.-col);col=mix(col,col*col*(3.-2.*col),.22);
+      col=col*uGain+uLift*(1.-col);col=mix(col,col*col*(3.-2.*col),.22);}
       col*=1.-uVig*smoothstep(.12,.72,e)*.75;col+=uFlash;
       col=clamp(col,0.,1.)+(h(uv*917.+fract(uTime))-.5)/255.;
-      gl_FragColor=vec4(col,dot(col,vec3(.299,.587,.114)));}`, { tCol: T(), tBloom: T(), tSSR: T(), tAO: T(), tRays: T(), tDepth: T(), px: { value: new THREE.Vector2() }, pxH: { value: new THREE.Vector2() }, uExp: { value: 1 }, uBloom: { value: 0.1 }, uSSR: { value: 0 }, uAO: { value: 0 }, uRays: { value: 0 }, uBlur: { value: 0 }, uCA: { value: 0 }, uTime: G.uTime, uSat: { value: 1.08 }, uVig: { value: 0.6 }, uFlash: { value: 0 }, uLift: { value: new THREE.Vector3(0.0, 0.004, 0.012) }, uGain: { value: new THREE.Vector3(1.02, 1, 0.98) }, uRainLens: { value: 0 } });
+      gl_FragColor=vec4(col,dot(col,vec3(.299,.587,.114)));}`, { tCol: T(), tBloom: T(), tSSR: T(), tAO: T(), tRays: T(), tDepth: T(), px: { value: new THREE.Vector2() }, pxH: { value: new THREE.Vector2() }, uExp: { value: 1 }, uBloom: { value: 0.1 }, uSSR: { value: 0 }, uAO: { value: 0 }, uRays: { value: 0 }, uBlur: { value: 0 }, uCA: { value: 0 }, uTime: G.uTime, uSat: { value: 1.08 }, uVig: { value: 0.6 }, uFlash: { value: 0 }, uLift: { value: new THREE.Vector3(0.0, 0.004, 0.012) }, uGain: { value: new THREE.Vector3(1.02, 1, 0.98) }, uRainLens: { value: 0 }, tEye: T(), uFilm: { value: 1 }, uEv: { value: 1 }, uCon: { value: .15 }, uVib: { value: .2 }, uBlk: { value: 0 }, uKey: { value: .2 }, uAuto: { value: 0 }, uSatF: { value: 1 }, uWB: { value: new THREE.Vector3(1, 1, 1) }, uShT: { value: new THREE.Vector3() }, uHiT: { value: new THREE.Vector3(1, 1, 1) } });
+    this.rEye = this.lowPrecision ? null : new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }); this.film = { on: true, own: 1, look: null };
     // Runs after tone mapping, where edges have their on-screen contrast (HDR MSAA alone leaves bright edges jagged). Luma is in alpha.
     g.mOut = pass(`varying vec2 vUv;uniform sampler2D t;uniform vec2 px;uniform float uSharp,uTime,uEdge;
     #define L(o) texture2D(t,vUv+(o)*px).a
@@ -122,16 +138,20 @@ export class Gfx {
     r.autoClear = false;
     const D = this.rt.depthTexture, C = this.rt.texture, wet = G.uWet.value > 0.04 || f.forceSSR;
     const U = this.mFinal.uniforms;
-    if (this.rSSR && wet) { const u = this.mSSR.uniforms; u.tCol.value = C; u.tDepth.value = D; u.uPI.value = cam.projectionMatrixInverse; u.uP.value = cam.projectionMatrix; u.uV.value = cam.matrixWorldInverse; this.blit(this.mSSR, this.rSSR); U.tSSR.value = this.rSSR.texture; U.uSSR.value = 1; } else U.uSSR.value = 0;
+    if (this.rSSR && wet) { const u = this.mSSR.uniforms; u.tCol.value = C; u.tDepth.value = D; u.uPI.value = cam.projectionMatrixInverse; u.uP.value = cam.projectionMatrix; u.uV.value = cam.matrixWorldInverse; u.uVI.value = cam.matrixWorld; this.blit(this.mSSR, this.rSSR); U.tSSR.value = this.rSSR.texture; U.uSSR.value = 1; } else U.uSSR.value = 0;
     if (this.rAO) { const u = this.mAO.uniforms; u.tDepth.value = D; u.uPI.value = cam.projectionMatrixInverse; u.uP.value = cam.projectionMatrix; u.uRes.value.set(this.rAO.width, this.rAO.height); this.blit(this.mAO, this.rAO); const q = this.mAOB.uniforms; q.t.value = this.rAO.texture; q.tDepth.value = D; q.uPI.value = u.uPI.value; q.uP.value = u.uP.value; q.px.value.set(1 / this.rAO.width, 1 / this.rAO.height); this.blit(this.mAOB, this.rAOB); U.tAO.value = this.rAOB.texture; U.uAO.value = 1; } else U.uAO.value = 0;
     U.uRays.value = 0;
     if (this.rRays && f.sunRays > 0.01) { const v = this._v || (this._v = new THREE.Vector3()); v.copy(G.uSunDir.value).multiplyScalar(1000).add(cam.position).project(cam); const fwd = cam.getWorldDirection(this._w || (this._w = new THREE.Vector3())).dot(G.uSunDir.value);
       if (fwd > 0.15 && Math.abs(v.x) < 1.6 && Math.abs(v.y) < 1.6) { const u = this.mRays.uniforms; u.tCol.value = C; u.tDepth.value = D; u.uSun.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5); u.uAmt.value = f.sunRays * clamp((fwd - 0.15) * 2, 0, 1); this.blit(this.mRays, this.rRays); U.tRays.value = this.rRays.texture; U.uRays.value = 1; } }
+    const F = this.film, K = F.on && F.look, evF = K ? f.exposure * K.ev * EV0 : 1; // one exposure for tone curve and glow threshold
+    if (K) { U.uEv.value = evF; U.uCon.value = (K.con - 1) * 2; U.uVib.value = K.vib; U.uBlk.value = K.lift; U.uSatF.value = K.sat * f.sat; U.uKey.value = K.key * (F.own || 1); U.uWB.value.fromArray(K.wb); U.uShT.value.fromArray(K.sh); U.uHiT.value.fromArray(K.hi); U.uAuto.value = 0;
+      if (this.rEye && K.auto !== 0) { const n = performance.now(), dt = Math.min(.25, (n - (this.eyeT || 0)) / 1000), q = this.mEye.uniforms; this.eyeT = n; q.t.value = C; q.uK.value = F.look.id !== this.eyeId || f.cut ? 1 : 1 - Math.exp(-dt * 1.3); this.eyeId = F.look.id; this.blit(this.mEye, this.rEye); U.tEye.value = this.rEye.texture; U.uAuto.value = .38; } }
+    U.uFilm.value = K ? 1 : 0; this.mDown.uniforms.uThr.value = K ? K.thr : .95;
     let src = C, sw = this.W, sh = this.H; const M = this.mips, d = this.mDown.uniforms, u = this.mUp.uniforms;
     M.forEach((m, i) => { d.t.value = src; d.px.value.set(1 / sw, 1 / sh); d.uFirst.value = i === 0 ? 1 : 0; this.blit(this.mDown, m); src = m.texture; sw = m.width; sh = m.height; });
-    for (let i = M.length - 1; i > 0; i--) { u.t.value = M[i].texture; u.px.value.set(1 / M[i].width, 1 / M[i].height); u.k.value = 0.85; this.blit(this.mUp, M[i - 1]); }
+    for (let i = M.length - 1; i > 0; i--) { u.t.value = M[i].texture; u.px.value.set(1 / M[i].width, 1 / M[i].height); u.k.value = K ? .5 : .85; /* each wider ring half as strong: a tight halo */ this.blit(this.mUp, M[i - 1]); }
     U.tCol.value = C; U.tDepth.value = D; U.tBloom.value = M[0].texture; U.px.value.set(1 / this.W, 1 / this.H); U.pxH.value.set(2 / this.W, 2 / this.H);
-    U.uExp.value = f.exposure; U.uBloom.value = (f.bloom ?? 0.09); U.uBlur.value = f.blur * f.motionBlur; U.uCA.value = f.ca; U.uFlash.value = f.flash; U.uVig.value = 0.55 * f.vig; U.uSat.value = 1.12 * f.sat;
+    U.uExp.value = f.exposure; U.uBloom.value = K ? K.bloom : (f.bloom ?? 0.09); U.uBlur.value = f.blur * f.motionBlur; U.uCA.value = f.ca; U.uFlash.value = f.flash; U.uVig.value = (K ? .2 : .55) * f.vig; U.uSat.value = 1.12 * f.sat;
     this.blit(this.mFinal, this.rL); const o = this.mOut.uniforms; o.t.value = this.rL.texture; o.px.value.set(1 / this.W, 1 / this.H); o.uSharp.value = clamp(p.sharp + (1 - this.dyn) * .9, 0, 1); o.uEdge.value = p.msaa ? .075 : .045; this.blit(this.mOut, null); r.autoClear = true;
   }
   /** Adaptive resolution that checks its own work. Browsers cap pages to 30 fps for reasons that have nothing to do with the GPU
@@ -141,7 +161,7 @@ export class Gfx {
     const g = this.gov || (this.gov = { i: 0, n: 0, sum: 0, hold: 0, state: 'full', skip: 30 }), last = STEPS.length - 1, go = i => { g.i = i; this.dyn = STEPS[i]; this.resize(); g.skip = 20; };
     if (!enabled) { if (this.dyn !== 1) go(0); g.state = 'off'; g.n = g.sum = 0; return; } if (g.state === 'off') g.state = 'full';
     if (g.skip > 0) { g.skip--; return; } if (ms > 120) return; g.n++; g.sum += ms; g.hold -= ms; if (g.n < 75) return; const avg = this.avg = g.sum / g.n, late = avg > target * 1.2; g.n = g.sum = 0;
-    if (g.state === 'try') { if (avg < g.was * .92) { g.state = 'eased'; g.hold = 9000; } else { go(0); g.state = 'capped'; g.hold = 60000 * 2 ** Math.min(4, g.caps = (g.caps || 0) + 1); } return; }
+    if (g.state === 'try') { if (avg < g.was * .92) { if (this.onTrim?.()) return; g.state = 'eased'; g.hold = 9000; } else { go(0); g.state = 'capped'; g.hold = 60000 * 2 ** Math.min(4, g.caps = (g.caps || 0) + 1); } return; }
     if (g.state === 'capped') { if (!late || g.hold < 0) g.state = 'full'; return; }
     if (late) { if (g.i > 0 && g.i < last) { go(g.i + 1); g.hold = 60000 * (g.fails = (g.fails || 0) + 1); } else if (g.i < last) { g.was = avg; go(last); g.state = 'try'; } else if ((g.slow = (g.slow || 0) + 1) > 6) { g.slow = 0; this.onSlow?.(); } return; }
     g.slow = 0; if (g.i > 0 && avg < target * 1.06 && g.hold < 0) { go(g.i - 1); g.hold = 12000; if (!g.i) g.state = 'full'; }

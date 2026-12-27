@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G, patch, NOISE_GLSL, clamp, lerp } from '../core/shared.js';
+import { G, patch, NOISE_GLSL, RING_GLSL, clamp, lerp } from '../core/shared.js';
 import { TX } from '../core/textures.js'; import { RIP_GLSL, MUD_GLSL } from './wake.js'; import { SNOW_GLSL } from './snow.js';
 import { Geo } from '../core/geo.js';
 import { RT, SKIRT, BANK, bankY } from './layout.js'; const CE = SKIRT.city[0], RE = SKIRT.road;
@@ -7,7 +7,8 @@ export function roadMaterial(winter) {
   const m = patch(new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 'road', {
     uniforms: { tA: { value: TX.asphalt }, tAN: { value: TX.asphaltN }, tS: { value: TX.dirt }, tSN: { value: TX.dirtN }, tSW: { value: TX.snow } },
     vPars: 'attribute vec4 aR; attribute vec3 aQ; varying vec4 vR; varying vec3 vQ; varying vec3 vWN;', vrep: [['#include <begin_vertex>', '#include <begin_vertex>\nvR=aR;vQ=aQ;vWN=normal;']],
-    fPars: NOISE_GLSL + `varying vec4 vR; varying vec3 vQ; varying vec3 vWN; uniform sampler2D tA,tAN,tS,tSN; uniform float uWet,uSnow,uNight,uRain,uTime; uniform vec3 uLampCol; float rRgh,rRefl,mudW=0.; vec3 rNrm;
+    fPars: NOISE_GLSL + `varying vec4 vR; varying vec3 vQ; varying vec3 vWN; uniform sampler2D tA,tAN,tS,tSN; uniform float uWet,uSnow,uNight,uRain,uTime; uniform vec3 uLampCol; uniform vec4 uLamps[4]; float rRgh,rRefl,mudW=0.; vec3 rNrm;
+      ${RING_GLSL}
       float ln(float x,float w){float a=fwidth(x);return 1.-smoothstep(w-a,w+a,abs(x));}
       float dash(float s,float p,float f){float a=fwidth(s)/p*.7+.001;float m=fract(s/p);return smoothstep(0.,a,m)*(1.-smoothstep(f,f+a,m));}` + (winter ? SNOW_GLSL : RIP_GLSL + MUD_GLSL),
     rep: [['#include <map_fragment>', `
@@ -57,13 +58,15 @@ export function roadMaterial(winter) {
         /* ploughed bank: clean snow on top, thrown grit and grey crust low down on the road side */ vec3 bk=sc*(.93+.10*n3.r); bk=mix(bk,vec3(.36,.33,.30),(st>14.5?0.:.62)*smoothstep(1.5,.1,al-hw+n3.b*.9)*smoothstep(.38,.62,n3.r*.5+n2.g*.5)); vec2 lump=(nz(wp.xz*.55).rg-.5)*.9; c=mix(c,bk,bank); nm.xy=mix(nm.xy,-sg/.8+lump*(1.-far),bank); rRgh=mix(rRgh,.85,bank); icy*=1.-bank; rutAt(wp.xz,c,nm.xy,rRgh); }
       #endif
       // wetness: puddles fill low spots
-      float pud=smoothstep(.36,.62,n1.a*.55+n2.a*.45+.18*(uWet-.5))*(1.-shoulder)*(paved?1.:.7); float film=uWet*(1.-sn)*(vQ.y>2.5?0.:1.); float w=film*mix(.55,1.,pud); if(st>11.5&&!paved){ w=max(w*.4,mudW); film*=.35; } w=max(w,icy*.62); 
-      c*=mix(1.,.5,film*(1.-.35*mk)); nm.xy*=1.-w*.93; rRgh=mix(rRgh,mix(.3,.05,pud),film*(1.-shoulder*.6));
-      if(uRain>.02){ vec2 g=wp.xz*3.2; vec2 id=floor(g); float t=fract(uTime*1.35+hash1(id)); vec2 q=fract(g)-.5+.25*(vec2(hash1(id+3.),hash1(id+9.))-.5); float rr=length(q); float rp=sin((rr-t*.5)*52.)*smoothstep(.09,.0,abs(rr-t*.5))*(1.-t); nm.xy+=normalize(q+1e-4)*rp*.5*uRain*pud*(1.-far); }
-      rNrm=normalize(normalize(vWN)+vec3(nm.x,0.,nm.y)*.8); float ndv=max(0.,dot(normalize(cameraPosition-wp),normalize(mix(normalize(vWN),rNrm,.5)))); rRefl=clamp((.03+.97*pow(1.-ndv,4.))*w*1.15,0.,.92)*(1.-shoulder*.8);
+      float pud=smoothstep(.605,.665,n1.a*.55+n2.a*.45+.18*(uWet-.5)+.05*smoothstep(hw*.7,hw,al))*(1.-shoulder)*(paved?1.:.7); float film=uWet*(1.-sn)*(vQ.y>2.5?0.:1.); float w=film*mix(paved?.30:.12,1.,pud); if(st>11.5&&!paved){ w=max(w*.4,mudW); film*=.35; } w=max(w,icy*.62); 
+      c*=mix(1.,mix(.60,.42,pud),film*(1.-.35*mk)); nm.xy*=1.-film*mix(.55,.97,pud); rRgh=mix(rRgh,mix(paved?.34:.6,.04,pud),film*(1.-shoulder*.6)); /* damp: .34, puddle: .04 */
+      if(uRain>.02) nm.xy+=rings(wp.xz)*.42*uRain*pud*(1.-far);
+      rNrm=normalize(normalize(vWN)+vec3(nm.x,0.,nm.y)*.8); float ndv=max(0.,dot(normalize(cameraPosition-wp),normalize(mix(normalize(vWN),rNrm,.5)))); rRefl=clamp((.03+.97*pow(max(0.,1.-ndv),3.4))*w*1.12,0.,.92)*(1.-shoulder*.8);
       // street-light pools (lamps repeat every 37.5 m)
       if(uNight>.01&&vQ.y<2.5){ float lp=(st<2.5||vQ.z>5.)?1.:0.; if(lp>.5){ float ds=mod(s,37.5)-18.75, dl=al-(hw-1.8); float I=1./pow(1.+(ds*ds*.8+dl*dl)*.021,2.); totalEmissiveRadiance+=c*uLampCol*I*uNight*2.6; } }
       if(vQ.y>2.5) totalEmissiveRadiance+=c*vec3(1.,.8,.55)*(.65+.7*(1.-smoothstep(0.,6.,abs(mod(s,12.)-6.))));
+      // street lamps on wet asphalt: long soft streaks on the damp parts, clean lights in the puddles
+      if(uNight>.01&&film>.05&&far<.98){ vec3 V=normalize(cameraPosition-wp); for(int i=0;i<4;i++){ vec3 d=uLamps[i].xyz-wp; float r2=dot(d,d); vec3 H=normalize(d/sqrt(r2+.01)+V); float nh=max(dot(rNrm,H),0.); totalEmissiveRadiance+=uLampCol*uLamps[i].w*film*(1.-far)*(pow(nh,90.)*.22*(1.-pud)+pow(nh,1400.)*3.*pud)/(1.+r2*.004); } }
       diffuseColor.rgb=c;`],
     ['#include <roughnessmap_fragment>', 'float roughnessFactor=rRgh;'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(rNrm,0.)).xyz);'],
     ['#include <opaque_fragment>', 'gl_FragColor=vec4(outgoingLight,1.-rRefl);']] }); if (winter) m.defines = { ...m.defines, WINTER: 1 }; return m;

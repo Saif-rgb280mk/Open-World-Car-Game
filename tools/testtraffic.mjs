@@ -1,0 +1,5 @@
+// Does every traffic lane lie on the drivable surface? node tools/testtraffic.mjs [map]
+import { MAPS } from '../src/world/maps.js'; import { Layout } from '../src/world/layout.js';
+const only = process.argv[2]; for (const m of MAPS) { if (only && m.id !== only) continue; const L = new Layout(m); m.roads(L); L.build(); let n = 0, bad = []; const o = {};
+  for (const e of L.edges) { if (!(e.T.lanes > 0) || e.len <= 30) continue; for (let i = 0; i + 1 < e.S.length; i++) { const a = e.S[i], b = e.S[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, dx = (b.x - a.x) / l, dz = (b.z - a.z) / l; for (const sd of [-.5, .5]) for (const t of [0, .5]) { const x = a.x + (b.x - a.x) * t - dz * e.T.hw * sd, z = a.z + (b.z - a.z) * t + dx * e.T.hw * sd, y = a.y + (b.y - a.y) * t; n++; L.ground(x, z, y + .5, o); if (Math.abs(o.h - y) > .6) bad.push([e.type, x | 0, z | 0, +(y - o.h).toFixed(1)]); } } }
+  console.log(m.id, 'lane points', n, 'off the ground', bad.length, JSON.stringify(bad.slice(0, 12))); }

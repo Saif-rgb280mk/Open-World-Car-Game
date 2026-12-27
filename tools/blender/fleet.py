@@ -113,6 +113,12 @@ def make(car):
     ctx = dict(car=car, S=S, b=b, hw=hw, zF=zF, zR=zR, gc=gc, H=H, wr=wr, wrR=wrR, ax=ax, off=off, box=box, race=race, bz=bz, cz=cz, cy=cy, dz=dz, dy=dy, wsT=wsT, roofR=roofR, tailY=tailY, noseY=noseY, trail=trail, tailgate=tailgate, bed=bed, g=g, IN=IN, mid=mid, cw=cw, rw=rw, K=K, hoodp=hoodp, modern=modern, feats=feats)
     return ctx
 
+def tail_line(c, hw, n=9, gap=.075):
+    """rear edge of the boot lid seen from above: runs `gap` in front of the tail, following its curve, so the cut stays on the deck"""
+    b = c['b']; z = c['S']['tailY'] - .07; out = []
+    for x in np.linspace(.72, -.72, n) * hw:
+        q, _ = D.surf_at(b, 'rear', (x, z)); out.append((x, min(q.y, -c['zR']) - gap))
+    return out
 def cut(c, q):
     b, S, hw, g = c['b'], c['S'], c['hw'], c['g']; C = ck.Cutter(b, spacing=.045 if q else .07, min_spacing=.0095 if q else .016, grid=.0065 if q else .02, metric='local'); GAP = .0045; lamps = []; grl = []; tails = []
     n1 = b.n - 1
@@ -181,7 +187,7 @@ def cut(c, q):
     if not c['trail']:
         fz = c['zF'] - (.2 if not c['off'] else .06); wF, wB = (.56, .74) if not c['off'] else (.82, .84); shut('hood', rp([(-hw * wF, -fz), (0, -fz - .05), (hw * wF, -fz), (hw * wB, -c['cz'] - .05), (hw * wB * .92, -c['cz'] + .0), (0, -c['cz'] - .07), (-hw * wB * .92, -c['cz'] + .0), (-hw * wB, -c['cz'] - .05)], [.08, .2, .08, .05, .03, .3, .03, .05]), 'top')
     if c['bed']: x = hw * .8; C.add_view('bed', rp([(-x, -c['dz'] + .09), (x, -c['dz'] + .09), (x, -c['zR'] - .1), (-x, -c['zR'] - .1)], .05), 'top')
-    elif not c['tailgate'] and not g('noTrunk'): r = c['zR'] + .035; shut('lid', rp([(-hw * .7, -c['dz'] + .06), (hw * .7, -c['dz'] + .06), (hw * .74, -r), (-hw * .74, -r)], .06), 'top')
+    elif not c['tailgate'] and not g('noTrunk'): shut('lid', rp([(-hw * .7, -c['dz'] + .06), (hw * .7, -c['dz'] + .06)] + tail_line(c, hw), [.06, .06, .07] + [.4] * 7 + [.07]), 'top')
     if c['tailgate']: shut('tgate', rp([(-hw * .8, c['gc'] + .3), (hw * .8, c['gc'] + .3), (hw * .8, c['H'] - .13), (-hw * .8, c['H'] - .13)], .08), 'rear')
     if not c['off']: zc = c['ax'] - .28 if False else -c['ax'] - .02; zz = float(c['bz'](-zc)) - .07; C.add_view('gap', [(-zc + .062 * math.cos(a), zz + .062 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 26, endpoint=False)], 'side', grow=.0) if c['car']['E']['asp'] != 'ev' and False else None
     C.feat = c['feats'](); c['lamps'], c['grl'], c['tails'] = lamps, grl, tails; return C
