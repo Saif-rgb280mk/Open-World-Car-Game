@@ -73,3 +73,5 @@ select.pick{appearance:none;-webkit-appearance:none;min-height:44px;min-width:17
 /* large monitors: the interface grows with the screen, so text and dials stay readable on a 4K desktop */
 #hud,#scr,#toast,#dbg,.lookp{zoom:var(--z,1)}#scr:has(.mp){zoom:1}
 @media(min-width:1300px){.bd>.row,.bd>.kv.live{max-width:1080px;margin-inline:auto}}
+
+@media (max-height:430px){.gl .st{gap:0 8px;font-size:14px;line-height:1.22;grid-template-columns:86px 1fr 60px}.gl p{margin-bottom:5px;line-height:1.2}}
