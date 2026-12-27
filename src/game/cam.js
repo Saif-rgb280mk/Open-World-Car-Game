@@ -5,11 +5,14 @@ const V = () => new THREE.Vector3();
 export class Rig {
   constructor(g) { this.g = g; this.cam = new THREE.PerspectiveCamera(64, 2, .12, 9000); this.mode = 0; this.p = V(); this.l = V(); this.yaw = 0; this.ox = 0; this.oy = 0; this.back = 0; this.t = 0; this.ct = 0; this.sh = 0; this.fov = 64; this.a = V(); this.b = V(); this.dir = V(); this.dt = 0; this.pit = 0; }
   resize() { this.cam.aspect = this.g.gfx.aspect; this.cam.updateProjectionMatrix(); }
+  /** the see-through concept keeps to two views, outside and in the driver's seat */
+  get only() { return this.g.pv?.car.clear ? [0, 3] : null; }
+  next() { const o = this.only; return o ? o[(o.indexOf(this.mode) + 1) % o.length] : (this.mode + 1) % 6; }
   snap() { this.yaw = this.g.pv.yaw; this.first = true; this.ct = 0; }
   kick(k) { this.sh = Math.min(1.4, this.sh + k); }
   get inside() { return this.mode === 3 ? 1 : this.mode === 2 || this.mode === 4 ? .18 : 0; }
   update(dt, R, v, S, over) {
-    const c = this.cam, car = v.car.shape, sp = v.speed, L = this.g.world.L; this.t += dt; const m = over ?? this.mode; const k60 = this.first ? 1 : 0, q = this.a, w = this.b; const body = this.g.model; body.root.updateMatrixWorld(); const vis = m !== 3; this.cur = m;
+    const c = this.cam, car = v.car.shape, sp = v.speed, L = this.g.world.L; this.t += dt; if (over == null && this.only && !this.only.includes(this.mode)) this.mode = 0; const m = over ?? this.mode; const k60 = this.first ? 1 : 0, q = this.a, w = this.b; const body = this.g.model; body.root.updateMatrixWorld(); const vis = m !== 3; this.cur = m;
     const base = S.fov, accel = clamp(v.ax || 0, -12, 12); this.sh = Math.max(0, this.sh - dt * 2.4); const rough = v.surf[2] && v.surf[2] !== 8 ? 1 : .22; const vib = S.shake * (sstep(30, 95, sp) * .35 + rough * sstep(3, 25, sp) * .5 + this.sh + (v.nosOn ? .25 : 0)); const n = f => Math.sin(this.t * f) * .6 + Math.sin(this.t * f * 1.73 + 1.3) * .4;
     if (m === 0 || m === 1 || m === 5 && !this.cine) {
       const mv = sp > 3 && v.u > 1 ? Math.atan2(v.vx, v.vz) : v.yaw; let ty = v.yaw + clamp(Math.atan2(Math.sin(mv - v.yaw), Math.cos(mv - v.yaw)), -.75, .75) * .55; let d = ty - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * (k60 || 1 - Math.exp(-(m ? 7.5 : 5.2) * dt)); const s = Math.sin(this.yaw + this.ox + this.back * Math.PI), co = Math.cos(this.yaw + this.ox + this.back * Math.PI);

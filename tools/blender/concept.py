@@ -36,7 +36,7 @@ RA = WR + .050; ell_ = lambda a, b, n=14: [(a * math.cos(q), b * math.sin(q)) fo
 def arch(za, x_in=0., n=66, R=RA, off=0.):
     yc = WR; Q = [(za - R, y) for y in np.linspace(.205, yc, 9)[:-1]] + [(za + R * math.sin(a), yc + R * math.cos(a)) for a in np.linspace(-math.pi / 2, math.pi / 2, n)] + [(za + R, y) for y in np.linspace(yc, .205, 9)[1:]]; return np.array([(xs(z, y) - x_in + off, y, z) for z, y in Q])
 def shell(M):
-    s = np.linspace(-1, 1, 233); z = np.where(s > 0, ZN * (1 - (1 - np.abs(s)) ** 1.55), ZT * (1 - (1 - np.abs(s)) ** 1.55)); z[0] += 1e-5; z[-1] -= 1e-5; u = np.r_[np.linspace(0, 2.4, 22), np.linspace(2.4, 6, 26)[1:], np.linspace(6, 7.7, 11)[1:]]; us = np.linspace(7.7, 9.6, 12)
+    s = np.linspace(-1, 1, 233); z = np.where(s > 0, ZN * (1 - (1 - np.abs(s)) ** 1.55), ZT * (1 - (1 - np.abs(s)) ** 1.55)); z[0] += 1e-5; z[-1] -= 1e-5; u = np.r_[np.linspace(0, 2.4, 22), np.linspace(2.4, 6, 26)[1:], np.linspace(6, 7.7, 11)[1:]]; us = np.linspace(7.7, 8.45, 8)
     def grid(u, sg): return sec(z[:, None], u[None]) * [sg, 1, 1], nrm(z[:, None], u[None]) * [sg, 1, 1]
     out = {}
     for name, u_ in (('paint', u), ('pearl', us)):
@@ -46,7 +46,7 @@ def shell(M):
             if (fn * N[F[:, 0]]).sum() < 0: F = F[:, ::-1]
             Ps.append(P); Ns.append(N); Fs.append(F + k); k += len(P)
         P, N, F = np.vstack(Ps), np.vstack(Ns), np.vstack(Fs); g = [P, N, np.zeros((len(P), 2)), F]
-        for za in (ZA, -ZA): p = g[0]; g = clip(g, np.minimum(RA - np.hypot(p[:, 2] - za, np.maximum(0, p[:, 1] - WR)), np.abs(p[:, 0]) - (.42 if name == 'paint' else .0)))
+        for za in (ZA, -ZA): p = g[0]; g = clip(g, np.minimum(RA - np.hypot(p[:, 2] - za, np.maximum(0, p[:, 1] - WR)), np.abs(p[:, 0]) - (.80 if name == 'paint' else .0)))
         if name == 'paint': p = g[0]; r = 1 - (np.abs(p[:, 0]) / OW) ** ON - (np.abs(p[:, 2] - OC) / OL) ** ON; g = clip(g, np.minimum(r * .4, p[:, 1] - .66))
         out[name] = g
     return out
@@ -127,12 +127,49 @@ def dash(M, low=False):
 def cockpit(M, scr):
     for sg in (1, -1): # floor mats
         q = rrect(.44, .92, .07, 8); g = Frame((sg * HX, FL - .0145, .36), (1, 0, 0), (0, 0, 1), (0, 1, 0)); M.pad(q, .009, g, 'pale', .004); M.tube([g.at(x, y, .009) for x, y in inset(q, .012)], .0012, 'glow', 6, closed=True)
-    seat(M, HX); seat(M, -HX); dash(M)
+    seat(M, HX); seat(M, -HX); leaf(M, HX); leaf(M, -HX); saloon(M); dash(M)
     # one pane of glass floats above the blade and carries every display
-    x0, x1, h = HX + .185, -.345, .112; yc = BY + .034 + h / 2; xm = (x0 + x1) / 2; at = lambda x, y, o=0.: np.array([x, yc + y, bz(0) + .055 - .055 * ((x - xm) / .27) ** 2 - o + y * .22]); XS = np.linspace(x0, x1, 46); O = lambda x: h / 2 * (1 - max(0, (abs(x - xm) - (x0 - x1) / 2 + .03) / .03) ** 3 * .35)
+    x0, x1, h = HX + .215, -.42, .134; yc = BY + .030 + h / 2; xm = (x0 + x1) / 2; at = lambda x, y, o=0.: np.array([x, yc + y, bz(0) + .055 - .055 * ((x - xm) / .27) ** 2 - o + y * .22]); XS = np.linspace(x0, x1, 46); O = lambda x: h / 2 * (1 - max(0, (abs(x - xm) - (x0 - x1) / 2 + .03) / .03) ** 3 * .35)
     M.sec = 'clr'; M.loft([[at(x, O(x) * k, 0) for k in np.linspace(-1, 1, 7)] for x in XS], 'smoke', ref=EYE); M.sec = 'cab'; [M.tube([at(x, sg * O(x)) for x in XS], .0014 if sg > 0 else .0018, 'glow' if sg > 0 else 'satin', 6) for sg in (1, -1)]; [M.tube([at(x, -h / 2 + .002, -.002), (x, BY + .010, bz(x) + .055)], .0045, 'satin', 10) for x in (HX - .10, HX + .10, -.06, -.26)]
     def add(xc, w, hh, **o): a, b = at(xc + w / 2, 0), at(xc - w / 2, 0); u = unit(b - a); v = unit(np.array([0, 1, .22])); v = unit(v - u * (v @ u)); n = np.cross(u, v); n = n if n[2] < 0 else -n; scr.append(dict(o=(a + b) / 2 + n * .0045, u=u, v=v, w=w, h=hh, add=1, **o))
-    add(HX, .33, .100, k='cl'); add(-.005, .30, .100, k='ce', kind='nav'); add(-.25, .16, .100, k='ce', kind='g')
+    add(HX, .39, .118, k='cl'); add(-.02, .30, .118, k='ce', kind='nav'); add(-.30, .19, .118, k='ce', kind='g')
+zed = lambda x: float(edge(math.asin(min(1, (abs(x) / OW) ** (ON / 2))), .965)[1]) # front edge of the opening at this x
+def wave(x, t):
+    """the dashboard is one flowing surface. t 0 where the windscreen meets the body, 1 at the lip in front of the driver, 2 deep in the footwell; it grows out of the doors and runs into the centre spine"""
+    ax = abs(x); c = math.exp(-(x / .10) ** 2); zl = bz(x) + .012; zf = zed(x); yl = BY - .010 + .018 * (x / .7) ** 2
+    if t <= 1: u = t; z = lerp(zf, zl, u); yt = on_top(x, zf) - .010; hump = .5 * (1 - math.cos(math.pi * u)); return np.array([x, lerp(yt, yl, hump) + .014 * math.sin(math.pi * u) * (1 - .6 * math.exp(-((ax - HX) / .16) ** 2)), z])
+    u = t - 1; k = 1 - c; tp = 1 - .85 * float(ss(.56, .72, ax)); dp = tp * lerp(.10, .30, k); dn = tp * lerp(.235, .245 + .05 * math.exp(-((ax - HX) / .15) ** 2) * -1, k); a = u * math.pi * .5; back = .030 * math.sin(min(1, u * 5) * math.pi * .5) * (1 - u); return np.array([x, yl - .012 * math.sin(min(1, u * 6) * math.pi / 2) - dn * math.sin(a) ** 1.15 * u ** .35, zl - back + dp * (1 - math.cos(a)) ** .9 * u ** .4])
+def vein(M, f, P, r=.0011, off=.0009, mat='glow', n=26):
+    """a line of light laid on surface f(a, b) through control points P, thinning out to nothing"""
+    Q = np.array(spl([(a, b, 0) for a, b in P], 7))[:, :2]; e = 1e-3; L = []
+    for a, b in Q: p = f(a, b); nn = np.cross(f(a + e, b) - f(a - e, b), f(a, b + e) - f(a, b - e)); nn = unit(nn); nn = nn if nn @ (np.array(EYE) - p) > 0 else -nn; L.append(p + nn * off)
+    t = np.linspace(0, 1, len(L)); M.tube(L, list(r * (.35 + .65 * np.sin(np.pi * np.clip(t * .86 + .12, 0, 1)))), mat, 6)
+def saloon(M):
+    # dashboard: white top, light blue inner face, light running through it like veins in a leaf
+    X = np.r_[np.linspace(-.722, -.12, 44), np.linspace(-.12, .12, 15)[1:-1], np.linspace(.12, .722, 44)]; T1 = np.linspace(0, 1.06, 16); T2 = np.r_[np.linspace(1.06, 1.3, 7), np.linspace(1.3, 2, 12)[1:]]
+    M.loft([[wave(x, t) for t in T1] for x in X], 'pearl', ref=EYE); M.loft([[wave(x, t) for t in T2] for x in X], 'pale', ref=EYE); M.tube([wave(x, 1.06) + [0, 0, -.0012] for x in X], .0019, 'glow', 6); Tb = np.linspace(0, 2, 18); M.loft([[wave(x, t) + [0, -.012 if t < 1.2 else 0, .010 * min(1, max(0, t - .6))] for t in Tb] for x in X], 'pearl', ref=(0, .3, 1.6))
+    wall_ = lambda x, k: np.array([x, lerp(wave(x, 2)[1], FL - .012, k), lerp(wave(x, 2)[2], .925, k ** .7)]); XW = [x for x in X if abs(x) < .60]; M.loft([[wall_(x, k) for k in np.linspace(0, 1, 9)] for x in XW], 'pearl', ref=EYE); M.loft([[wall_(x, k) + [0, 0, .008] for k in np.linspace(0, 1, 9)] for x in XW], 'pearl', ref=(0, .5, 2.))
+    for sg in (1, -1):
+        for i, (xe, te, xm, tm) in enumerate(((.62, 1.16, .30, 1.30), (.66, 1.32, .33, 1.47), (.66, 1.50, .34, 1.63), (.60, 1.68, .33, 1.76))): vein(M, wave, [(sg * .055, 1.62 + .09 * i), (sg * .13, 1.42 + .10 * i), (sg * xm, tm), (sg * xe, te)])
+        for i, x0 in enumerate((.12, .24, .47, .60)): vein(M, wave, [(sg * (x0 * .55 + .02), .10), (sg * x0 * .86, .35), (sg * x0, .66), (sg * (x0 + .01), .92)], .0009)
+        # air comes out of one long slot, not from round vents
+        M.tube([wave(sg * x, 1.115) + [0, 0, -.0015] for x in np.linspace(.13, .66, 40)], 1, 'dark', sec=ell_(.0042, .0016))
+        # doors: a white shell that sweeps up to the arm rest, a soft panel above, one ribbon of light
+        zs = np.linspace(-.93, .50, 60); wall = lambda z: min(xs(z, .60) - .055, edge(math.asin(1))[0] + .010) if abs(z - OC) < .55 else min(xs(z, .60) - .055, float(OW * max(1e-3, 1 - min(1, abs(z - OC) / OL) ** ON) ** (1 / ON)) + .012)
+        def door(z, v): # v 0 at the rim, 1 at the sill
+            w = wall(z); arm = .085 * float(ss(-.80, -.42, z) * (1 - ss(.02, .34, z))); yt = on_top(max(.05, w - .012), z) - .012; yb = .405; y = lerp(yt, yb, v); return np.array([sg * (w - .004 - .020 * v - arm * math.exp(-((v - .52) / .13) ** 2) * (1 if v < .52 else 1.) - .012 * math.sin(math.pi * v)), y, z])
+        V1 = np.linspace(0, .40, 9); V2 = np.linspace(.40, 1, 20); M.sec = 'clr'; M.loft([[door(z, v) for v in np.linspace(0, 1, 26)] for z in zs], 'clear', ref=(0, .9, -.2)); M.sec = 'cab' # crystal door shell: the light in it is seen from inside and outside
+        M.loft([[door(z, v) - [sg * o, 0, 0] for v, o in ((.42, .001), (.44, .011), (.50, .015), (.57, .012), (.60, .001))] for z in np.linspace(-.66, .20, 40)], 'pearl', ref=(0, .9, -.2)); M.loft([[door(z, v) + [sg * o, 0, 0] for v, o in ((.42, -.001), (.50, .002), (.60, -.001))] for z in np.linspace(-.66, .20, 40)], 'pearl', ref=(sg * 3, .6, -.2));  M.tube([door(z, .40) - [sg * .0016, 0, 0] for z in zs[1:-1]], .0017, 'glow', 6)
+        for i in range(5): vein(M, door, [(-.86 + .05 * i, .90 - .02 * i), (-.60 + .07 * i, .80 - .055 * i), (-.25 + .09 * i, .74 - .05 * i), (.12 + .07 * i, .80 - .075 * i)], .0009)
+        h = [door(z, .30) - [sg * .010, 0, 0] for z in np.linspace(-.12, .10, 16)]; M.tube(h, 1, 'chrome', sec=ell_(.0065, .0035)) # door pull
+    # the spine carries light up into the blade
+    for sg in (1, -1): M.tube(spl([(sg * .030, .438, .34), (sg * .032, .470, .40), (sg * .030, .52, .435)], 8), .0013, 'glow', 6)
+def leaf(M, x0):
+    """veins of light in the back rest and the cushion"""
+    for zc, y0, y1, lean in ((-.51, .60, .98, .26),):
+        for i in range(5):
+            y = lerp(.60, .92, i / 4); zz = lambda y: float(np.interp(y, [.468, .56, .70, .86, 1.0], [-.51, -.575, -.615, -.665, -.715])) + .034; w = .125 * (1 - .10 * i)
+            for sg in (1, -1): M.tube(spl([(x0 + sg * .004, y, zz(y)), (x0 + sg * w * .5, y + .030, zz(y + .03) + .001), (x0 + sg * w, y + .072, zz(y + .072) - .002)], 6), [.0012 * (1 - .6 * t) for t in np.linspace(0, 1, 13)], 'glow', 6)
 def steer(M, scr):
     """two slim grips held by one bar of crystal"""
     f = cab.W_(); M.sec = 'steer'
@@ -143,7 +180,7 @@ def steer(M, scr):
         p = f.sub(sg * .108, 0, .0062); M.lathe([(.0165, 0), (.0165, .0010), (.0150, .0016)], p, 'glow', 40); M.lathe([(.0148, .0008), (.0130, .0022), (0, .0012)], p, 'gloss', 40); M.lathe([(.0062, .0014), (.0056, .0022), (.0046, .0022), (.0040, .0014)], p, 'glow', 32)
     P = rpoly([(-.150, .031), (.150, .031), (.156, 0), (.150, -.031), (-.150, -.031), (-.156, 0)], .014, 6); M.sec = 'sclr'; M.pad(P, .012, f.sub(0, 0, -.006), 'clear', .0025); M.sec = 'steer'; M.tube([f.at(x, y, .0) for x, y in P], .0012, 'glow', 6, closed=True)
     H = rrect(.134, .066, .026, 9); M.pad(H, .020, f.sub(0, 0, -.012), 'pearl', .004); M.pad(inset(H, .0045), .0016, f.sub(0, 0, .0075), 'gloss', .0008); M.lathe([(.024, -.05), (.024, -.012), (0, -.012)], f, 'satin', 32); scr.append(dict(k='wh', o=f.at(0, 0, .0096), u=f.u, v=f.v, w=.118, h=.052, st=1))
-PAL = dict(pearl=([.34, .395, .45], .2, 0, 0, 0), pale=([.14, .22, .30], .58, 0, 0, 20), glow=([.30, .74, 1.], .4, 0, 12, 0), satin=([.36, .40, .44], .26, 1, 0, 0), chrome=([.79, .81, .83], .07, 1, 0, 0), gloss=([.008, .011, .015], .07, 0, 0, 0), dark=([.02, .022, .025], .8, 0, 0, 0), icon=([.45, .75, .95], .5, 0, 8, 0), mirror=([.6, .63, .66], .03, 1, 0, 14), clear=([.60, .84, 1.], .05, 0, 0, 30), smoke=([.016, .030, .045], .07, 0, 0, 31))
+PAL = dict(pearl=([.50, .56, .62], .2, 0, 0, 0), pale=([.27, .43, .56], .58, 0, 0, 20), glow=([.30, .74, 1.], .4, 0, 12, 0), satin=([.36, .40, .44], .26, 1, 0, 0), chrome=([.79, .81, .83], .07, 1, 0, 0), gloss=([.008, .011, .015], .07, 0, 0, 0), dark=([.02, .022, .025], .8, 0, 0, 0), icon=([.45, .75, .95], .5, 0, 8, 0), mirror=([.6, .63, .66], .03, 1, 0, 14), clear=([.60, .84, 1.], .05, 0, 0, 30), smoke=([.016, .030, .045], .07, 0, 0, 31))
 def cat(L, code):
     P, N, m, F, k = [], [], [], [], 0
     for V, n, f, mt in L: P.append(V); N.append(n); m.append(np.full(len(V), code[mt])); F.append(np.asarray(f) + k); k += len(V)

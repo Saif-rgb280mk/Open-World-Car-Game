@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { patch, lerp, clamp, LAMP_GLSL } from '../core/shared.js';
 import { TX, cv, ctex } from '../core/textures.js';
 import { Parts, E } from './body.js'; import { Cockpit, MIR, MIRROR_GLSL } from './cockpit.js'; import { kit, assemble, WH, loadCar, loadWheels, cabin, loadCabin } from './kit.js'; export { loadCar, loadWheels };
-export const RIMS = ['Forge 5', 'Ten Spoke', 'Lattice', 'Twin 5', 'Turbine', 'Deep Six', 'Beadlock', 'Aero Disc', 'Classic Wire', 'Centerlock Y', 'Concept R', 'Halo Blade', 'Glass Turbine'];
+export const RIMS = ['Forge 5', 'Ten Spoke', 'Lattice', 'Twin 5', 'Turbine', 'Deep Six', 'Beadlock', 'Aero Disc', 'Classic Wire', 'Centerlock Y', 'Concept R', 'Halo Blade', 'Glass Turbine', 'Blade Disc'];
 export const TYRES = ['Road', 'Semi-slick', 'Mud-terrain', 'Slick', 'Winter studded'];
 /** tyre: real carcass profile; tread pattern is drawn in the shader, mud lugs are modelled */
 function tyreGeo(R, Rr, W, ty, lod) {
@@ -113,6 +113,6 @@ export class CarModel {
   /** follow the simulation: v = Vehicle (left wheel first), or {comp,steer,spin} in the same order */
   pose(v) { const S = this.car.shape, solid = !!this.gear; for (let i = 0; i < 4; i++) { const w = this.wheels[i], k = i ^ 1, c = v.travel ? v.travel(k) : v.comp ? v.comp[k] : 0; w.piv.position.y = w.R + c; w.c = c; w.piv.rotation.y = w.f ? v.steer || 0 : 0; w.spin.rotation.x = v.spin?.[k] || 0; } for (const a of [0, 2]) { const r = this.wheels[a], l = this.wheels[a + 1]; if (solid) { const t = Math.atan2(l.c - r.c, 2 * this.tr); r.piv.rotation.z = l.piv.rotation.z = t; } else { l.piv.rotation.z = -(l.c * .55 - .012) * 1; r.piv.rotation.z = (r.c * .55 - .012) * 1; } } this.gear?.pose(this.wheels, this.ride); if (this.flap) { this.fa = (this.fa || 0) + ((v.drsOn ? 1 : 0) - (this.fa || 0)) * .22; this.flap.rotation.x = this.fa * .56; } if (this.ck) this.ck.sw.rotation.z = -(v.steer || 0) * this.ck.lock; }
   /** lights: {head, brake, rev, indL, indR, run} */
-  lights(o, night, t) { const L = this.m.u.uL.value, bl = (t * 1.5 % 1) < .5 ? 1 : 0; L[1] = o.head ? 6 : .12; L[2] = o.head || night > .4 ? 1.5 : .16; L[3] = o.brake ? 7 : .1; L[4] = o.indL ? bl * 5 : .02; L[5] = o.indR ? bl * 5 : .02; L[6] = o.rev ? 4 : .03; L[7] = o.head ? 3 : 2; L[8] = this.car.clear ? 2.6 - night * 1.1 : .35 + night * .2; if (o.siren) { const k = (t * 3.2) % 1; L[9] = k < .5 && (k * 8 % 1) < .6 ? 16 : .2; L[10] = k >= .5 && (k * 8 % 1) < .6 ? 18 : .2; } else L[9] = L[10] = .15; L[11] = 1.5 + night * .7; }
+  lights(o, night, t) { const L = this.m.u.uL.value, bl = (t * 1.5 % 1) < .5 ? 1 : 0; L[1] = o.head ? 6 : .12; L[2] = o.head || night > .4 ? 1.5 : .16; L[3] = o.brake ? 7 : .1; L[4] = o.indL ? bl * 5 : .02; L[5] = o.indR ? bl * 5 : .02; L[6] = o.rev ? 4 : .03; L[7] = o.head ? 3 : 2; L[8] = this.car.clear ? (2.6 - night * 1.1) * (1 + .16 * Math.sin(t * 1.15) + .05 * Math.sin(t * 2.9)) /* its light breathes slowly */ : .35 + night * .2; if (o.siren) { const k = (t * 3.2) % 1; L[9] = k < .5 && (k * 8 % 1) < .6 ? 16 : .2; L[10] = k >= .5 && (k * 8 % 1) < .6 ? 18 : .2; } else L[9] = L[10] = .15; L[11] = 1.5 + night * .7; }
   dispose() { for (const k of ['paint', 'parts', 'glass', 'back', 'cover']) this.m[k]?.dispose(); if (this.geo) this.geo.refs--; this.ck?.dispose(); this.drvG?.dispose(); }
 }
