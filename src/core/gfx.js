@@ -10,8 +10,8 @@ export const PRESETS = {
 };
 /** what Automatic adds to High when the phone has measured headroom */
 export const PLUS = { name: 'High+', shadow: 2560, shadowR: 68, carSh: 1024, ssr: 26, bloom: 6, grass: 26000, view: 1.2, peds: 32, traffic: 22 };
-/** Ultra gives these back first, in this order, when the graphics chip cannot hold the frame rate: far shadows, far grass and view distance are hard to spot while driving, a soft picture is not */
-export const TRIM = [{ shadow: 3072, shadowR: 78, carSh: 1024, ssr: 22, grass: 23000, view: 1.18, traffic: 22, peds: 32 }, { shadow: 2048, shadowR: 58, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24, fine: 8 }];
+/** High and Ultra give these back first, in this order, when the graphics chip cannot hold the frame rate: far shadows, far grass and view distance are hard to spot while driving, a soft picture is not */
+export const TRIM = { high: [{ msaa: 2, shadow: 2048, shadowR: 58, carSh: 1024, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24 }, { msaa: 2, shadow: 1536, shadowR: 48, carSh: 768, ssr: 12, bloom: 5, grass: 11000, view: .88, traffic: 14, peds: 18, fine: 5 }], ultra: [{ shadow: 3072, shadowR: 78, carSh: 1024, ssr: 22, grass: 23000, view: 1.18, traffic: 22, peds: 32 }, { shadow: 2048, shadowR: 58, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24, fine: 8 }] };
 /** render-scale steps the governor may use. The last one is the floor: below it the picture looks soft */
 const STEPS = [1, .88, .76];
 const VS = `varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
@@ -125,7 +125,7 @@ export class Gfx {
     const mk = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(2, a | 0), Math.max(2, b | 0), { type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
     this.rt = mk(W, H, { depthBuffer: true, samples: Math.min(W * H > 6e6 ? Math.min(2, p.msaa) : p.msaa, this.r.capabilities.maxSamples) });
     this.rt.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); this.rL = mk(W, H, { type: THREE.UnsignedByteType });
-    this.rSSR = p.ssr ? mk(W / 2, H / 2) : null; this.rAO = p.ao ? mk(W / 2, H / 2) : null; this.rAOB = p.ao ? mk(W / 2, H / 2) : null; this.rRays = p.rays ? mk(W / 4, H / 4) : null;
+    const s2 = Math.min(.5, Math.sqrt(1.35e6 / (W * H))), hW = W * s2, hH = H * s2; /* helper pictures at half size; on a 4K screen no larger than on a laptop. The main picture is never touched */ this.rSSR = p.ssr ? mk(hW, hH) : null; this.rAO = p.ao ? mk(hW, hH) : null; this.rAOB = p.ao ? mk(hW, hH) : null; this.rRays = p.rays ? mk(W / 4, H / 4) : null;
     this.mips = []; let a = W / 2, b = H / 2; for (let i = 0; i < p.bloom && b > 6; i++) { this.mips.push(mk(a, b)); a /= 2; b /= 2; }
     this.mSSR.defines.STEPS = p.ssr || 1; this.mSSR.needsUpdate = true;
   }
@@ -149,7 +149,7 @@ export class Gfx {
     let src = C, sw = this.W, sh = this.H; const M = this.mips, d = this.mDown.uniforms, u = this.mUp.uniforms;
     M.forEach((m, i) => { d.t.value = src; d.px.value.set(1 / sw, 1 / sh); d.uFirst.value = i === 0 ? 1 : 0; this.blit(this.mDown, m); src = m.texture; sw = m.width; sh = m.height; });
     for (let i = M.length - 1; i > 0; i--) { u.t.value = M[i].texture; u.px.value.set(1 / M[i].width, 1 / M[i].height); u.k.value = K ? .5 : .85; /* each wider ring half as strong: a tight halo */ this.blit(this.mUp, M[i - 1]); }
-    U.tCol.value = C; U.tDepth.value = D; U.tBloom.value = M[0].texture; U.px.value.set(1 / this.W, 1 / this.H); U.pxH.value.set(2 / this.W, 2 / this.H);
+    U.tCol.value = C; U.tDepth.value = D; U.tBloom.value = M[0].texture; U.px.value.set(1 / this.W, 1 / this.H); this.rSSR ? U.pxH.value.set(1 / this.rSSR.width, 1 / this.rSSR.height) : U.pxH.value.set(2 / this.W, 2 / this.H);
     U.uExp.value = f.exposure; U.uBloom.value = K ? K.bloom : (f.bloom ?? 0.09); U.uBlur.value = f.blur * f.motionBlur; U.uCA.value = f.ca; U.uFlash.value = f.flash; U.uVig.value = (K ? .2 : .55) * f.vig; U.uSat.value = 1.12 * f.sat;
     this.blit(this.mFinal, this.rL); const o = this.mOut.uniforms; o.t.value = this.rL.texture; o.px.value.set(1 / this.W, 1 / this.H); o.uSharp.value = clamp(p.sharp + (1 - this.dyn) * .9, 0, 1); o.uEdge.value = p.msaa ? .075 : .045; this.blit(this.mOut, null); r.autoClear = true;
   }

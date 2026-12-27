@@ -82,14 +82,17 @@ export class Terrain {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(NO, 3, true)); g.setAttribute('aSp', new THREE.BufferAttribute(SP, 4, true)); g.setIndex(new THREE.BufferAttribute(V > 65535 ? new Uint32Array(ix) : new Uint16Array(ix), 1)); g.computeBoundingSphere();
     const me = new THREE.Mesh(g, this.mat); me.receiveShadow = step < 4; me.castShadow = false; me.matrixAutoUpdate = false; return me;
   }
-  /** stream near chunks; a few builds per call */
+  /** Stream the ground around the camera, a few builds per call. Land is cut in 768 m tiles: beyond view a coarse one, further than the fine ring one medium mesh, and close by sixteen
+   *  chunks, fine near the car. Nothing is recomputed until the camera has moved, unless pieces are still waiting to be built. */
   update(px, pz, view = 1, budget = 2) {
-    const R0 = 300 * view, R1 = 760 * view, S = 768; const want = this._w || (this._w = new Map()), jobs = this._j || (this._j = []); want.clear(); jobs.length = 0;
-    for (const s of this.sup) { const { i, j } = s.userData, cx = (i + 0.5) * S - HALF, cz = (j + 0.5) * S - HALF; const dx = Math.max(0, Math.abs(px - cx) - S / 2), dz = Math.max(0, Math.abs(pz - cz) - S / 2); s.userData.on = Math.hypot(dx, dz) <= R1; if (!s.userData.on) { s.visible = true; continue; }
-      for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { const ci = i * 4 + a, cj = j * 4 + b, d = Math.hypot(px - (ci + 0.5) * CS + HALF, pz - (cj + 0.5) * CS + HALF), lod = d < R0 ? 1 : 2, key = ci * 100 + cj, c = this.chunks.get(key); want.set(key, s); if (!c || (c.lod !== lod && !(c.lod === 1 && d < R0 + 60))) jobs.push({ d: c ? d + 150 : d, ci, cj, lod, key }); } }
-    jobs.sort((a, b) => a.d - b.d); let made = 0; for (const q of jobs) { if (made >= budget) break; made++; const c = this.chunks.get(q.key), m = this.mesh(q.ci * 24, q.cj * 24, 24, q.lod, q.lod === 1 ? 1 : 1.6); if (c) { this.group.remove(c.m); c.m.geometry.dispose(); } this.chunks.set(q.key, { m, lod: q.lod }); this.group.add(m); }
-    for (const s of this.sup) if (s.userData.on) { const { i, j } = s.userData; let ready = true; for (let a = 0; a < 4 && ready; a++) for (let b = 0; b < 4; b++) if (!this.chunks.has((i * 4 + a) * 100 + j * 4 + b)) { ready = false; break; } s.visible = !ready; }
-    for (const [k, c] of this.chunks) { const s = want.get(k); if (!s) { this.group.remove(c.m); c.m.geometry.dispose(); this.chunks.delete(k); } else c.m.visible = !s.visible; }
+    if (!this.busy && this.lv === view && Math.abs(px - this.lx) < 6 && Math.abs(pz - this.lz) < 6) return 0; this.lx = px; this.lz = pz; this.lv = view;
+    const R0 = 300 * view, R1 = 760 * view, S = 768, jobs = this._j || (this._j = []), pool = this._jp || (this._jp = []); let n = 0; const job = (d, s, q, k, lod) => { const o = pool[n] || (pool[n] = {}); o.d = d; o.s = s; o.q = q; o.k = k; o.lod = lod; jobs[n++] = o; };
+    for (const s of this.sup) { const u = s.userData, dx = Math.max(0, Math.abs(px - (u.i + .5) * S + HALF) - S / 2), dz = Math.max(0, Math.abs(pz - (u.j + .5) * S + HALF) - S / 2), d = Math.hypot(dx, dz); u.st = d > R1 ? 0 : d < R0 + (u.st === 2 ? 120 : 20) ? 2 : 1;
+      if (u.st === 1 && !u.mid) job(d + 150, s, 0, 0, 2); if (u.st !== 2) continue; const C = u.ch ||= Array(16).fill(null);
+      for (let q = 0; q < 16; q++) { const ci = u.i * 4 + (q >> 2), cj = u.j * 4 + (q & 3), e = Math.hypot(px - (ci + .5) * CS + HALF, pz - (cj + .5) * CS + HALF), c = C[q], lod = e < R0 || c?.lod === 1 && e < R0 + 60 ? 1 : 2; if (!c || c.lod !== lod) job(c ? e + 150 : e, s, q, 1, lod); } }
+    jobs.length = n; if (n > budget) jobs.sort((a, b) => a.d - b.d); const made = Math.min(n, budget); this.busy = n > made; const drop = m => { this.group.remove(m); m.geometry.dispose(); };
+    for (let w = 0; w < made; w++) { const o = jobs[w], u = o.s.userData, m = o.k ? this.mesh((u.i * 4 + (o.q >> 2)) * 24, (u.j * 4 + (o.q & 3)) * 24, 24, o.lod, o.lod === 1 ? 1 : 1.6) : this.mesh(u.i * 96, u.j * 96, 96, 2, 1.6); this.group.add(m); if (o.k) { const c = u.ch[o.q]; if (c) drop(c.m); u.ch[o.q] = { m, lod: o.lod }; } else u.mid = m; }
+    for (const s of this.sup) { const u = s.userData, near = u.st === 2 && u.ch && !u.ch.includes(null), mid = !near && u.st && !!u.mid; if (u.st === 0 && u.mid) { drop(u.mid); u.mid = null; } if (u.ch) { if (u.st !== 2 && (mid || !u.st)) { for (const c of u.ch) if (c) drop(c.m); u.ch = null; } else for (const c of u.ch) if (c) c.m.visible = near || u.st !== 2 && !mid && !u.ch.includes(null); } const keep = u.ch && !u.ch.includes(null) && !near && !mid; if (u.mid) { if (near) { drop(u.mid); u.mid = null; } else u.mid.visible = true; } s.visible = !near && !mid && !keep; }
     return made;
   }
 }

@@ -30,10 +30,10 @@ export class World {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(NO, 3)); g.setAttribute('aSp', new THREE.Float32BufferAttribute(SP, 4)); g.setIndex(I); const m = new THREE.Mesh(g, this.terrain.mat); m.frustumCulled = false; return m;
   }
   pickWeather(now, first) { const c = this.def.climate; let t = 0; for (const k in c) t += c[k]; let r = Math.random() * t; let w = 'clear'; for (const k in c) { r -= c[k]; if (r <= 0) { w = k; break; } } if (first) w = Object.keys(c)[0]; this.sky.setWeather(w, now); this.wt = 140 + Math.random() * 160; }
-  setQuality(p) { this.view = p.view; this.sky.setShadow(p); this.props.grass(p.grass); this.cityR = 1500 * p.view; this.props.update(this._c || new THREE.Vector3(), new THREE.Vector3(0, 0, 1), this.view, true); }
+  setQuality(p) { this.view = p.view; this.sky.setShadow(p); this.sky.moved = 1; this.props.grass(p.grass); this.cityR = 1500 * p.view; this.props.update(this._c || new THREE.Vector3(), new THREE.Vector3(0, 0, 1), this.view, true); }
   update(dt, cam, dir, focus, auto = true) {
     this._c = cam; this.sky.update(dt, focus); if (auto && (this.wt -= dt) < 0) this.pickWeather();
-    this.terrain.update(cam.x, cam.z, this.view, this.warm ? 200 : 1); this.props.update(cam, dir, this.view, this.warm); this.warm = false;
+    this.terrain.update(cam.x, cam.z, this.view, this.warm ? 200 : 1); this.props.update(cam, dir, this.view, this.warm); this.props.mow(cam, dir, this.eye); this.warm = false;
     if ((this.vc = (this.vc || 0) + 1) % 10 === 0) { const R = this.cityR; for (const m of this.city.children) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) < R + s.radius * 2; } for (const m of this.roads.children) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) < 1300 * this.view + s.radius; } }
   }
   dispose() { this.water?.userData.free?.(); this.scene.traverse(o => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); this.sky.envRT.dispose(); this.sky.clouds.dispose(); this.sky._pm?.dispose(); this.sky.pmrem.dispose(); this.sky.sun.shadow.map?.dispose(); for (const t in this.props.trees) this.props.trees[t].far?.mesh.material.map.dispose(); }

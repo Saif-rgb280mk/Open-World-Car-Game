@@ -3,7 +3,7 @@ import * as THREE from 'three'; import { clamp, lerp, damp, sstep } from '../cor
 export const CAMS = ['Chase', 'Close chase', 'Bonnet', 'Cockpit', 'Bumper', 'Cinematic'];
 const V = () => new THREE.Vector3();
 export class Rig {
-  constructor(g) { this.g = g; this.cam = new THREE.PerspectiveCamera(64, 2, .12, 9000); this.mode = 0; this.p = V(); this.l = V(); this.yaw = 0; this.ox = 0; this.oy = 0; this.back = 0; this.t = 0; this.ct = 0; this.sh = 0; this.fov = 64; this.a = V(); this.b = V(); this.dir = V(); this.dt = 0; this.pit = 0; }
+  constructor(g) { this.g = g; this.cam = new THREE.PerspectiveCamera(64, 2, .12, 9000); this.cam.layers.enable(1); this.mode = 0; this.p = V(); this.l = V(); this.yaw = 0; this.ox = 0; this.oy = 0; this.back = 0; this.t = 0; this.ct = 0; this.sh = 0; this.fov = 64; this.a = V(); this.b = V(); this.dir = V(); this.dt = 0; this.pit = 0; }
   resize() { this.cam.aspect = this.g.gfx.aspect; this.cam.updateProjectionMatrix(); }
   /** the see-through concept keeps to two views, outside and in the driver's seat */
   get only() { return this.g.pv?.car.clear ? [0, 3] : null; }

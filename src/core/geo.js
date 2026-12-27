@@ -18,3 +18,13 @@ export class Geo {
   get empty() { return !this.i.length; }
   build() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(this.n.map(v => Math.round(v * 127))), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2)); g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(this.c.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255))), 3, true)); for (const k in this.ex) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(this.x[k]), this.ex[k])); g.setIndex(this.v > 65535 ? new THREE.BufferAttribute(new Uint32Array(this.i), 1) : new THREE.BufferAttribute(new Uint16Array(this.i), 1)); g.computeBoundingSphere(); this.p = this.n = this.u = this.c = this.i = null; return g; }
 }
+
+/** Join still pieces that share a material into fewer, larger ones: one draw command for each patch of land instead of one for each piece. Every piece keeps its exact shape. */
+export function joinMeshes(group, size, cap = 1e9) {
+  const B = new Map(); for (const m of [...group.children]) { if (!m.isMesh || m.children.length) continue; const c = m.geometry.boundingSphere.center, k = Math.floor(c.x / size) + ',' + Math.floor(c.z / size) + ',' + m.material.id; let L = B.get(k); if (!L) B.set(k, L = [[]]); let l = L[L.length - 1]; const n = m.geometry.index.count / 3; if (l.length && l.n + n > cap) L.push(l = []); l.push(m); l.n = (l.n || 0) + n; }
+  for (const L of B.values()) for (const l of L) { if (l.length < 2) continue; const g = new THREE.BufferGeometry(), nv = l.reduce((a, m) => a + m.geometry.attributes.position.count, 0), ni = l.reduce((a, m) => a + m.geometry.index.count, 0), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    for (const k in l[0].geometry.attributes) { const A = l[0].geometry.attributes[k], O = new A.array.constructor(nv * A.itemSize); let o = 0; for (const m of l) { const a = m.geometry.attributes[k].array; O.set(a, o); o += a.length; } g.setAttribute(k, new THREE.BufferAttribute(O, A.itemSize, A.normalized)); }
+    let v = 0, q = 0; for (const m of l) { const a = m.geometry.index.array; for (let i = 0; i < a.length; i++) I[q + i] = a[i] + v; q += a.length; v += m.geometry.attributes.position.count; } g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();
+    const M = l[0]; M.geometry = g; for (let i = 1; i < l.length; i++) group.remove(l[i]); }
+  return group;
+}

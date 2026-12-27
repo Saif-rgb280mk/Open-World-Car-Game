@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G, patch, NOISE_GLSL, rng, lerp, clamp, sstep } from '../core/shared.js';
 import { TX, cv, ctex } from '../core/textures.js';
-import { Geo } from '../core/geo.js';
+import { Geo, joinMeshes } from '../core/geo.js';
 /* struct styles (aB = seed, style, param, param2):
  0 glass tower 1 ribbon office 2 apartments 3 plaster+shutters 4 corrugated 5 adobe 6 steel 7 concrete 8 shopfront 9 emissive 10 sign atlas 11 roof tile 12 painted corrugated 13 timber 14 pavers 15 grass/yard */
 export function signAtlas() {
@@ -118,7 +118,7 @@ export function buildCity(L, def, mat, col, props) {
     props.street(b, style, y);
     const me = new THREE.Mesh(g.build(), mat); me.castShadow = me.receiveShadow = true; me.matrixAutoUpdate = false; group.add(me);
   });
-  return group;
+  return joinMeshes(group, 220, 9000);
 }
 /** unique structures at the named discoverable locations */
 export function buildLandmarks(L, def, mat, col) {

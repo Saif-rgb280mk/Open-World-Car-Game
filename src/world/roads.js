@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G, patch, NOISE_GLSL, RING_GLSL, clamp, lerp } from '../core/shared.js';
 import { TX } from '../core/textures.js'; import { RIP_GLSL, MUD_GLSL } from './wake.js'; import { SNOW_GLSL } from './snow.js';
-import { Geo } from '../core/geo.js';
+import { Geo, joinMeshes } from '../core/geo.js';
 import { RT, SKIRT, BANK, bankY } from './layout.js'; const CE = SKIRT.city[0], RE = SKIRT.road;
 export function roadMaterial(winter) {
   const m = patch(new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 'road', {
@@ -114,5 +114,5 @@ export function buildRoads(L, col, matStruct) {
     if (jg.v > 500) flush(); }
   flush();
   for (const g of conc.values()) if (!g.empty) { const m = new THREE.Mesh(g.build(), matStruct); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); }
-  group.userData.mat = mat; return group;
+  joinMeshes(group, 384, 14000); group.userData.mat = mat; return group;
 }

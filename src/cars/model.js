@@ -92,8 +92,15 @@ const hCache = new Map(); const getHub = (...a) => { const k = a.map(v => typeof
 /** everything one car needs before it can be constructed */
 export const ready = (car, lod = 0) => Promise.all([loadCar(car.id, lod), loadWheels(), lod ? 0 : loadCabin(car.id)]);
 /** Runtime car: scene graph + animated lights, wheels, suspension. Even wheel index = right side. */
+/** tyre lettering, tread and wheel nuts are drawn from the wheel's own centre and are far too small to see here, so their marks are cleared */
+function bakeFar(p, wheels) {
+  const L = [[p, 0, 0, 0, 1], ...wheels.map(w => [w.me.geometry, w.x0, w.R, w.z0, w.s])], nv = L.reduce((a, l) => a + l[0].attributes.position.count, 0), ni = L.reduce((a, l) => a + l[0].index.count, 0), g = new THREE.BufferGeometry(), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), A = {};
+  for (const k of ['position', 'normal', 'color', 'aM']) { const a = p.attributes[k]; A[k] = new a.array.constructor(nv * a.itemSize); g.setAttribute(k, new THREE.BufferAttribute(A[k], a.itemSize, a.normalized)); }
+  let v = 0, q = 0; for (const [e, x, y, z, s] of L) { const n = e.attributes.position.count, P = e.attributes.position.array; for (const k of ['normal', 'color', 'aM']) A[k].set(e.attributes[k].array, v * g.attributes[k].itemSize); for (let i = 0; i < n; i++) { const o = (v + i) * 3; A.position[o] = P[i * 3] * s + x; A.position[o + 1] = P[i * 3 + 1] + y; A.position[o + 2] = P[i * 3 + 2] * s + z; if (s < 0) { const m = (v + i) * 4; A.normal[m] *= -1; A.normal[m + 2] *= -1; } } if (e !== p) for (let i = 0; i < n; i++) { const m = (v + i) * 4 + 3; if (A.aM[m] > 7 && A.aM[m] < 11) A.aM[m] = 0; } const J = e.index.array; for (let i = 0; i < J.length; i++) I[q + i] = J[i] + v; v += n; q += J.length; }
+  g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); return g;
+}
 export class CarModel {
-  constructor(car, cu = {}, lod = 0) { this.car = car; this.lod = lod; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.clr = !!car.clear && lod < 2; this.m = carMaterials(lod === 0, this.clr); this.wheels = []; this.build(cu); }
+  constructor(car, cu = {}, lod = 0) { this.car = car; this.lod = lod; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.clr = !!car.clear && lod < 2; this.m = carMaterials(lod === 0, this.clr); if (lod) this.m.glass.forceSinglePass = true; /* other cars' windows: once, not back and front apart */ this.wheels = []; this.build(cu); }
   build(cu) {
     const car = this.car, S = car.shape, lod = this.lod; this.cu = cu; const g = getGeo(car, cu, lod); if (this.geo) this.geo.refs--; this.geo = g; g.refs++; this.body.clear(); applyPaint(this.m, car, cu); const mk = this.mk = (ge, m, o = {}) => { const e = new THREE.Mesh(ge, m); e.castShadow = !o.nc; e.receiveShadow = !o.nr; return e; };
     this.paintMesh = mk(g.body, this.m.paint); if (this.clr) { this.paintMesh.renderOrder = 4; this.paintMesh.castShadow = false; this.m.back ||= backOf(this.m.paint); this.backMesh = mk(g.body, this.m.back, { nc: 1 }); this.backMesh.renderOrder = 2; } this.partsMesh = mk(g.parts, this.m.parts); this.body.add(this.paintMesh, this.partsMesh); if (this.clr) this.body.add(this.backMesh); this.glass = mk(g.glass, this.m.glass, { nc: 1, nr: 1 }); this.glass.renderOrder = 5; this.body.add(this.glass); this.ride = (cu.ride || 0) * .012; this.body.position.y = this.ride; if (g.meta.pl) this.m.u.uPl.value.set(...g.meta.pl);
@@ -109,7 +116,9 @@ export class CarModel {
     return this;
   }
   /** traffic: the fine shape while close to the player, the light one further away */
-  fine(on) { if (this.lod !== 2 || !!on === !!this.fn) return; this.fn = !!on; const g = on ? getGeo(this.car, this.cu, 1) : this.geo; this.paintMesh.geometry = g.body; this.partsMesh.geometry = g.parts; this.glass.geometry = g.glass; }
+  fine(on) { if (this.lod !== 2 || !!on === !!this.fn) return; if (on) this.still(0); this.fn = !!on; const g = on ? getGeo(this.car, this.cu, 1) : this.geo; this.paintMesh.geometry = g.body; this.partsMesh.geometry = g.parts; this.glass.geometry = g.glass; }
+  /** traffic too far away to see a wheel turn: trim and four wheels in one mesh, five draw commands become one */
+  still(on) { on = !!on && !this.fn; if (this.lod !== 2 || on === !!this.st) return; this.st = on; for (const w of this.wheels) w.piv.visible = !on; if (!this.fn) this.partsMesh.geometry = on ? this.geo.far ||= bakeFar(this.geo.parts, this.wheels) : this.geo.parts; }
   /** follow the simulation: v = Vehicle (left wheel first), or {comp,steer,spin} in the same order */
   pose(v) { const S = this.car.shape, solid = !!this.gear; for (let i = 0; i < 4; i++) { const w = this.wheels[i], k = i ^ 1, c = v.travel ? v.travel(k) : v.comp ? v.comp[k] : 0; w.piv.position.y = w.R + c; w.c = c; w.piv.rotation.y = w.f ? v.steer || 0 : 0; w.spin.rotation.x = v.spin?.[k] || 0; } for (const a of [0, 2]) { const r = this.wheels[a], l = this.wheels[a + 1]; if (solid) { const t = Math.atan2(l.c - r.c, 2 * this.tr); r.piv.rotation.z = l.piv.rotation.z = t; } else { l.piv.rotation.z = -(l.c * .55 - .012) * 1; r.piv.rotation.z = (r.c * .55 - .012) * 1; } } this.gear?.pose(this.wheels, this.ride); if (this.flap) { this.fa = (this.fa || 0) + ((v.drsOn ? 1 : 0) - (this.fa || 0)) * .22; this.flap.rotation.x = this.fa * .56; } if (this.ck) this.ck.sw.rotation.z = -(v.steer || 0) * this.ck.lock; }
   /** lights: {head, brake, rev, indL, indR, run} */
