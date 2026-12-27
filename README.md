@@ -44,7 +44,7 @@ The first screen offers Continue, New game, Load game and Play offline. Save slo
 
 New cars: add a line to `src/cars/specs.js` and to `tools/blender/cockpits.py`, then `sh tools/cars.sh <python with bpy> <work folder> <car id>` and `node tools/calibrate.mjs <car id>`. `home` names the map a car is made for, `fit` multiplies its grip per ground, `like` borrows the build of a related car. Traffic lanes: `node tools/testtraffic.mjs`.
 
-Ironspine is the rock climbing map: 8.4 km square, eleven climbing mounts, each with marked ways up and down. The other maps are 5.4 km square.
+Ironspine is the rock climbing map: 11.5 km square, twenty climbing mounts up to 320 m high, a slot canyon and a rim road, each mount with marked ways up and down. The other maps are 5.4 to 6.1 km square.
 
 The four wheel drive cars have a drive selector, top left, or `N` and `J` on a keyboard:
 
