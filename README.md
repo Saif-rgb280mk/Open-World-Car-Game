@@ -59,7 +59,7 @@ The four wheel drive cars have a drive selector, top left, or `N` and `J` on a k
 | 4HLc | 50/50 | high | locked | slightly held back; slides from about 28° of packed snow |
 | 4LL (up to 30 km/h) | 50/50 | low, x2.72 | open | slows to a stop and holds |
 | 4LLc (up to 18 km/h) | 50/50 | low, x2.72 | locked, axles too | slows hard and holds; slips above about 42° of packed snow |
-| 4LLcc (up to 12 km/h) | 50/50 | crawler, x3.94 | locked, axles too | most grip and brakes; holds and climbs past 50° of packed snow |
+| 4LLcc (up to 12 km/h) | 50/50 | crawler, x3.94 | locked, axles too | most grip and brakes; holds and climbs 60° on any ground, with a 1 in 88 chance per second of one short slip while climbing something steep |
 
 The numbers are in `RANGE` in `src/sim/vehicle.js`. Low gears can only be picked below 40 km/h. The car never changes mode by itself. On a hill the brake holds the car; tap it twice to reverse.
 
