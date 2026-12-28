@@ -15,6 +15,11 @@ export const PRESETS = {
 export const PLUS = { name: 'High+', shadow: 2048, shadowR: 62, carSh: 1024, ssr: 26, bloom: 6, grass: 26000, view: 1.2, peds: 32, traffic: 22 };
 /** High and Ultra give these back first, in this order, when the graphics chip cannot hold the frame rate: far shadows, far grass and view distance are hard to spot while driving, a soft picture is not */
 export const TRIM = { high: [{ msaa: 2, shadow: 2048, shadowR: 58, carSh: 1024, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24 }, { msaa: 2, shadow: 1536, shadowR: 48, carSh: 768, ssr: 12, bloom: 5, grass: 11000, view: .88, traffic: 14, peds: 18, fine: 5 }], ultra: [{ shadow: 2048, shadowR: 62, carSh: 1024, ssr: 22, grass: 23000, view: 1.18, traffic: 22, peds: 32 }, { shadow: 2048, shadowR: 58, ssr: 16, bloom: 5, grass: 16000, view: 1, traffic: 18, peds: 24, fine: 8 }] };
+/** High on something held in the hand, which has no fan: whatever it draws for nothing comes back as heat, and heat as slower frames. The picture keeps all its pixels. live: the reflection on the player's
+ *  paint shows the big things only and gets one of its six sides every fourth frame, instead of a second full view of the world every other frame */
+export const PHONE = { name: 'High', msaa: 2, live: 4, shadow: 2048, shadowR: 54, ssr: 12, grass: 12000, view: .95, traffic: 16, fine: 4, peds: 18, sharp: .5 };
+/** what a phone gives back while frames are late, in this order; pixels go last */
+export const TRIMP = [{ shadow: 1536, shadowR: 46, carSh: 768, ssr: 10, grass: 8500, view: .85, traffic: 13, fine: 3, peds: 12 }, { live: 8, shadow: 1024, shadowR: 40, carSh: 768, ssr: 8, rays: 0, bloom: 4, grass: 6000, view: .75, traffic: 10, fine: 2, peds: 8 }];
 /** Mac Performance, if the chip is still late: a little fewer pixels, then a little less far away. Never tried again and again, because every change costs a hiccup */
 export const TRIMM = [{ eased: .92 }, { eased: .84, ssr: 8, shadowR: 44, grass: 8000, peds: 14 }];
 /** the 4K monitor: Automatic starts here instead of plain Ultra. World shadows are drawn tight around the car, and nothing here ever touches resolution */
@@ -167,6 +172,7 @@ export class Gfx {
    *  (Safari: Low Power Mode, an embedded page not touched yet, heat), and a cap looks exactly like a slow GPU from here. So when frames
    *  are late it tries a softer step, measures, and goes straight back to full sharpness if that did not help. */
   adapt(ms, target, enabled) {
+    if (this.phone && enabled) return this.adaptP(ms, target);
     if (this.preset.maxPx) return enabled && !this.rs ? this.adapt4(ms, target) : undefined; if (Display.profile === 'k4') return this.adapt4(ms, target);
     const g = this.gov || (this.gov = { i: 0, n: 0, sum: 0, hold: 0, state: 'full', skip: 30 }), last = STEPS.length - 1, go = i => { g.i = i; this.dyn = STEPS[i]; this.resize(); g.skip = 20; };
     if (!enabled) { if (this.dyn !== 1) go(0); g.state = 'off'; g.n = g.sum = 0; return; } if (g.state === 'off') g.state = 'full';
@@ -175,6 +181,16 @@ export class Gfx {
     if (g.state === 'capped') { if (!late || g.hold < 0) g.state = 'full'; return; }
     if (late) { if (g.i > 0 && g.i < last) { go(g.i + 1); g.hold = 60000 * (g.fails = (g.fails || 0) + 1); } else if (g.i < last) { g.was = avg; go(last); g.state = 'try'; } else if ((g.slow = (g.slow || 0) + 1) > 6) { g.slow = 0; this.onSlow?.(); } return; }
     g.slow = 0; if (g.i > 0 && avg < target * 1.06 && g.hold < 0) { go(g.i - 1); g.hold = 12000; if (!g.i) g.state = 'full'; }
+  }
+  /** a phone: acts from the first dropped frames on, with hidden work first and a little softness last. A phone in Low Power Mode shows 30 pictures a second whatever is drawn; bench, the time one picture really takes,
+   *  tells that apart from a slow chip. If nothing helped, everything goes back */
+  adaptP(ms, target) {
+    const L = this.hand || (this.hand = { late: 0, step: 0, was: 0, hold: 0 }), g = this.gov || (this.gov = { n: 0, sum: 0, flat: 0, skip: 45 }); g.state = L.cap ? 'capped' : L.step ? 'eased' : 'full'; const soft = [1, .92, .84];
+    if (g.skip > 0) { g.skip--; return; } if (ms > 120) return; L.hold -= ms; g.n++; g.sum += ms; if (Math.abs(ms - 33.4) < 2.5) g.flat++; if (g.n < 90) return; const avg = this.avg = g.sum / g.n, flat = g.flat > g.n * .85; g.n = g.sum = g.flat = 0;
+    if (L.hold > 0) return; L.cap = false; if (avg <= target * 1.07) { L.late = 0; return; } if (++L.late < 2) return; L.late = 0;
+    if (flat && target < 20 && this.bench && this.bench < 13) { L.cap = true; L.hold = 6e4; this.onCap?.(); return; }
+    L.was ||= avg; if (this.onTrim?.()) { L.step++; return; } const i = soft.findIndex(k => k <= this.dyn + .001); if (i < soft.length - 1) { L.step++; this.dyn = soft[i + 1]; this.resize(); g.skip = 20; return; }
+    if (avg > L.was * .93 && !(this.bench >= 13)) { this.onUntrim?.(); L.step = 0; L.cap = true; L.hold = 18e4; } else { L.hold = 3e4; if (avg > target * 1.5 && (L.slow = (L.slow || 0) + 1) > 3) { L.slow = 0; this.onSlow?.(); } } L.was = 0;
   }
   /** the 4K monitor: resolution is locked. When frames are late it hands back hidden work, one step at a time; if all steps together did not help, the cause is a browser or battery cap, so everything is put back */
   adapt4(ms, target) {
