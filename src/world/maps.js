@@ -289,16 +289,16 @@ MAPS.push({
   ],
 });
 
-/* 9 ───────────── SOLVANE STRAIGHT: one straight road without an end. Drawing: strip.js, timers: game/meter.js */
+/* 9 ───────────── CORSAVANE STRAIGHT: one straight road without an end. Drawing: strip.js, timers: game/meter.js */
 const LAND = loop((x, z) => { const d = Math.abs(x), k = sstep(60, 520, d), m = sstep(500, 1900, d); return 24 + k * (7 + 15 * f(x, z, 420, 3)) + m * (26 + 120 * r(x, z, 1250, 5)); });
 const Z0 = -1400;
 MAPS.push({
-  id: 'straight', name: 'Solvane Straight', sub: 'Endless speed test road', env: 'One straight road that never ends',
+  id: 'straight', name: 'Corsavane Straight', sub: 'Endless speed test road', env: 'One straight road that never ends',
   desc: 'Five lanes, dead straight and flat, with padded bumper rails on both sides and trees all along. It never ends. Stop, press the gas, and the timers for 0 to 10, 0 to 100, 0 to 200 and more start by themselves. Every car is welcome.',
   climate: { clear: 7, cloudy: 2, rain: 1 }, startHour: 15.2, size: 48, wrap: WRAP, arch: 'track', flora: ['broad', 'pine', 'broad'], tint: { grass: [.86, .98, .70], rock: [.9, .9, .9], sand: [1.1, 1.04, .92] }, water: -60, dry: 1, sea: [.05, .1, .1], snowLine: 999,
   base: (x, z) => LAND(x, z),
   surf(x, z, h, L) { return L.slope(x, z) > .8 ? S.rock : S.grass; },
-  roads(b) { b.y0 = 24; const N = [['South', -4560], ['Start', Z0], ['Quarter', Z0 + 421], ['Kilometre', Z0 + 1019], ['Mile', Z0 + 1628], ['Two Mile', Z0 + 3238], ['North', 4560]]; for (const [n, z] of N) b.node(n, 0, z, { y: 24 }); b.path('strip', N.map(n => n[0]), { name: 'Solvane Straight', nocarve: 1, noTunnel: 1, bridgeAt: 999 }); },
+  roads(b) { b.y0 = 24; const N = [['South', -4560], ['Start', Z0], ['Quarter', Z0 + 421], ['Kilometre', Z0 + 1019], ['Mile', Z0 + 1628], ['Two Mile', Z0 + 3238], ['North', 4560]]; for (const [n, z] of N) b.node(n, 0, z, { y: 24 }); b.path('strip', N.map(n => n[0]), { name: 'Corsavane Straight', nocarve: 1, noTunnel: 1, bridgeAt: 999 }); },
   spots: [['Start Arch', 'Start'], ['Kilometre Post', 'Kilometre'], ['Mile Post', 'Mile']],
   start: ['Start', 'Quarter'], garages: ['Start'], shops: [],
   events: [{ t: 'drag', n: 'Quarter Mile', p: ['Start', 'Quarter'] }, { t: 'drag', n: 'Standing Kilometre', p: ['Start', 'Kilometre'] }, { t: 'drag', n: 'Standing Mile', p: ['Start', 'Mile'] }, { t: 'trial', n: 'Two Mile Run', p: ['Start', 'Two Mile'] }, { t: 'speed', n: 'Top Speed Mile', p: ['Start', 'Mile'] }],

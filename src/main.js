@@ -1,4 +1,4 @@
-// Solvane — game loop and session state.
+// Corsavane — game loop and session state.
 import { seat } from './game/seat.js'; import { Meter } from './game/meter.js'; import { fresh, watch } from './core/fresh.js'; import * as THREE from 'three'; import './style.css'; import { MIR } from './cars/cockpit.js';
 import { Gfx, PRESETS, PLUS, TRIM, PHONE, TRIMP, TRIM4, TRIMM, FOURK } from './core/gfx.js'; import { buildTextures, setAniso } from './core/textures.js'; import { G, clamp, lerp, damp, sstep } from './core/shared.js';
 import { Display, HANDHELD, NAMES } from './core/display.js'; import { Debug } from './game/debug.js'; import { LookPanel } from './game/lookpanel.js'; import { CarShadow } from './game/carshadow.js'; import { World } from './world/world.js'; import { look, GRADES } from './world/grade.js'; import { MAPS } from './world/maps.js'; import { CAR } from './cars/specs.js'; import { CarModel, ready } from './cars/model.js'; import { kit } from './cars/kit.js';
@@ -156,4 +156,4 @@ export class Game {
 const WH = [['w', 16], ['comp', 17], ['slip', 18], ['sv', 19], ['sk', 20], ['al', 21], ['N', 22]];
 const fake = v => ({ m: v.m, w: [0, 0, 0, 0], sv: [0, 0, 0, 0], sk: [0, 0, 0, 0], al: [0, 0, 0, 0], N: [0, 0, 0, 0], jolt: 0, shiftT: 0, car: v.car, h: v.h, R: v.R, xz: v.xz, red: v.red, idle: v.idle, x: 0, y: 0, z: 0, yaw: 0, th: 0, ph: 0, steer: 0, spin: [0, 0, 0, 0], comp: [0, 0, 0, 0], surf: [0, 0, 0, 0], slip: [0, 0, 0, 0], speed: 0, vx: 0, vz: 0, vy: 0, u: 0, rpm: 1500, load: .3, boost: 0, wet: v.wet, snow: v.snow, contact: 4, ax: 0, ay: 0, brk: 0, nos: 1, cut: 0, gear: 1, get kmh() { return this.speed * 3.6; }, q: v.q });
 const tick = () => new Promise(r => setTimeout(r, 16));
-const g = window.game = new Game(); g.boot().then(() => watch(g)).catch(e => { console.error(e.stack || e); const s = document.querySelector('#boot b'); if (s) s.textContent = 'Solvane could not start: this browser needs WebGL 2.'; });
+const g = window.game = new Game(); g.boot().then(() => watch(g)).catch(e => { console.error(e.stack || e); const s = document.querySelector('#boot b'); if (s) s.textContent = 'Corsavane could not start: this browser needs WebGL 2.'; });

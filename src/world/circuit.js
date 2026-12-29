@@ -66,7 +66,7 @@ export function trackMaterial() {
       diffuseColor.rgb=c;`], ['#include <roughnessmap_fragment>', 'float roughnessFactor=rRgh;'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(rNrm,0.)).xyz);'], ['#include <opaque_fragment>', 'gl_FragColor=vec4(outgoingLight,1.-rRefl);']] });
 }
 // ─── pictures made here: boards, people, fence, tyres ───
-const BRANDS = [['SOLVANE', '#0c0d10', '#ff4b1f'], ['MONTEVERRO', '#f1efe8', '#7a1220'], ['AUREN', '#0f3d3a', '#e8d9a8'], ['LUMO OIL', '#d8a40c', '#14161a'], ['HALDEN', '#e9e7df', '#12305c'], ['NORDWIND', '#12305c', '#f1efe8'], ['STERNWAGEN', '#c9ccd0', '#0e1113'], ['KITE TYRES', '#a01410', '#f4f1e6']];
+const BRANDS = [['CORSAVANE', '#0c0d10', '#ff4b1f'], ['MONTEVERRO', '#f1efe8', '#7a1220'], ['AUREN', '#0f3d3a', '#e8d9a8'], ['LUMO OIL', '#d8a40c', '#14161a'], ['HALDEN', '#e9e7df', '#12305c'], ['NORDWIND', '#12305c', '#f1efe8'], ['STERNWAGEN', '#c9ccd0', '#0e1113'], ['KITE TYRES', '#a01410', '#f4f1e6']];
 let PIX = null;
 function pictures() {
   if (PIX) return PIX; const F = 'Barlow Condensed,Arial Narrow,Helvetica,sans-serif';
