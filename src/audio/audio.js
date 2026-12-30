@@ -94,7 +94,7 @@ export class EngineVoice {
     if (full && car.clear) this.aether();
     if (full && car.E.asp === 'super') { this.sg = G(0, null); const f = A.filt('bandpass', 1800, 1.2, A.bus.turbo); this.sg.connect(f); this.so = [1, 2.01, 3.02].map((k, i) => { const o = c.createOscillator(); o.type = i ? 'triangle' : 'sawtooth'; const g = G(.5 / (i + 1), this.sg); o.connect(g); o.start(); this.srcs.push(o); return { o, k }; }); } if (full && car.E.asp === 'ev') { this.eg = G(0, A.bus.engine); this.so = [1, 1.5].map((k, i) => { const o = c.createOscillator(); o.type = 'triangle'; const g = G(.5 / (i + 1), this.eg); o.connect(g); o.start(); this.srcs.push(o); return { o, k }; }); }
   }
-  /** voice of the 3000 hp concept: no gears and no combustion, so it is built from clean tones. A deep bed you feel, a wide chord that climbs with speed, a glassy top that opens with the pedal, and a breath of air; everything glides, nothing steps */
+  /** voice of the 6500 hp concept: no gears and no combustion, so it is built from clean tones. A deep bed you feel, a wide chord that climbs with speed, a glassy top that opens with the pedal, and a breath of air; everything glides, nothing steps */
   aether() {
     const A = this.A, c = A.ctx, G = A.G, V = this.ae = { o: [], srcs: this.srcs }; V.out = G(0, A.bus.engine); V.lp = A.filt('lowpass', 900, .55, V.out); V.lp2 = A.filt('lowpass', 1600, .4, V.lp); const pan = x => { if (!c.createStereoPanner) return V.lp2; const p = c.createStereoPanner(); p.pan.value = x; p.connect(V.lp2); return p; }, L = pan(-.55), R = pan(.55), C = pan(0);
     // two slow delays turn single tones into something wide and liquid
