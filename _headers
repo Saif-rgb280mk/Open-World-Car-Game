@@ -1,0 +1,10 @@
+/*
+  X-Content-Type-Options: nosniff
+/
+  Cache-Control: no-cache
+/version.json
+  Cache-Control: no-store
+/files.json
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
