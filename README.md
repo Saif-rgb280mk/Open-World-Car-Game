@@ -38,7 +38,11 @@ Climb test: `node tools/testcrawl.mjs "<cars>" "[event name]" [drive mode] [map]
 
 ## Off-road driving
 
-Skarnfell is the snow map: packed snow, deep powder and lake ice are separate surfaces (`src/sim/vehicle.js`, ids 10 to 12), and every off-road car gets winter tyres there. Snow tests: `node tools/testsnow.mjs [cars]`. Snow drawing and tyre tracks: `src/world/snow.js`. The eight climbing hills (Level 1 to 8) and four wild mountains are the `LV` table in `src/world/maps.js`; their signs are in `src/world/levels.js`.
+Skarnfell is the snow map: packed snow, deep powder and lake ice are separate surfaces (`src/sim/vehicle.js`, ids 10 to 12), and every off-road car gets winter tyres there. Snow tests: `node tools/testsnow.mjs [cars]`. Snow drawing and tyre tracks: `src/world/snow.js`. The ten climbing hills (Level 1 to 10) and four wild mountains are the `LV` table in `src/world/maps.js`; their signs are in `src/world/levels.js`.
+
+Levels 7 to 10 are climbing walls (`src/world/wall.js`), because a height map cannot hang over. A wall is a side-view curve pulled 26 m wide. The car is simulated on the same strip rolled out flat, with gravity turned by the angle of the rock under it (`mount`, `swap`, `world_` in `src/sim/vehicle.js`), and is then turned on to the real curve for drawing, camera, race progress and replay. Steepest rock: Level 7 84°, Level 8 86°, Level 9 124°, Level 10 163° (90° is vertical, 180° a flat ceiling). Test: `node tools/testwall.mjs all`.
+
+Police (`src/sim/police.js`): eight stars. Off the road the pursuit is taken over by a four-wheel drive (`src/cars/rover.js`) that climbs slowly in low gears, also up the walls. After an escape at eight stars the police keep the colour of the car until the player is caught.
 
 The first screen offers Continue, New game, Load game and Play offline. Save slots are in `src/game/saves.js`; the offline copy is `src/core/offline.js` with `public/sw.js`, and the build writes its file list. Upgrades are free.
 
@@ -60,6 +64,7 @@ The four wheel drive cars have a drive selector, top left, or `N` and `J` on a k
 | 4LL (up to 30 km/h) | 50/50 | low, x2.72 | open | slows to a stop and holds |
 | 4LLc (up to 18 km/h) | 50/50 | low, x2.72 | locked, axles too | slows hard and holds; slips above about 42° of packed snow |
 | 4LLcc (up to 12 km/h) | 50/50 | crawler, x3.94 | locked, axles too | most grip and brakes; holds and climbs 60° on any ground, with a 1 in 88 chance per second of one short slip while climbing something steep |
+| 4LLccc (up to 9 km/h) | 50/50 | crawler, x4.9 | locked, axles too | claws itself to the rock at any angle, upside down too, with a short slip about every 22 seconds on a wall |
 
 The numbers are in `RANGE` in `src/sim/vehicle.js`. Low gears can only be picked below 40 km/h. The car never changes mode by itself. On a hill the brake holds the car; tap it twice to reverse.
 

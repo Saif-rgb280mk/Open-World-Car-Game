@@ -7,6 +7,7 @@ export const BANK = [[.35, 0], [1.05, .62], [1.8, 1], [2.7, .8], [4, -1]];
 /** t: 0..1 along the piece, sd: side (sign of the lateral offset) */
 export const bankY = (d, h) => { let x0 = 0, y0 = 0; for (const [x, k] of BANK) { const y = k < 0 ? -1.15 : k * h; if (d <= x) return y0 + (y - y0) * (d - x0) / (x - x0); x0 = x; y0 = y; } return -9; };
 export const skirt = (s, d, sd = 1, t = 0) => { if (d <= 0 || s.k) return 0; if (s.e.T.bank) return bankY(d, sd > 0 ? s.bp0 + (s.bp1 - s.bp0) * t : s.bm0 + (s.bm1 - s.bm0) * t); let x0 = 0, y0 = 0; for (const [x, y] of s.e.city ? SKIRT.city : SKIRT.road) { if (d <= x) return y0 + (y - y0) * (d - x0) / (x - x0); x0 = x; y0 = y; } return -9; };
+import { Wall } from './wall.js';
 export const CS = 192, CELL = 8;
 /** map size, set by the map being built (these are live: every module sees the current map's values). NC: tiles of 192 m per side, a multiple of 4 */
 export let NC = 28, HALF = CS * NC / 2, N = NC * 24 + 1;
@@ -64,7 +65,7 @@ export class Layout {
     this.carve();
     const H = this.H = new Float32Array(N * N); this.hole = new Uint8Array(N * N); this.roadD = new Float32Array(N * N).fill(99);
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) H[k] = this.h0(i * CELL - HALF, j * CELL - HALF);
-    this.samplePaths(); this.sampleCity(); if (this.track) this.pads = this.planner?.(this); this.conform(); this.index(); this.banks(); this.normals();
+    this.samplePaths(); this.sampleCity(); if (this.track) this.pads = this.planner?.(this); this.conform(); this.index(); this.banks(); this.normals(); this.walls = (this.def.climbs || []).filter(c => c.wall).map(c => new Wall(this, c));
   }
   h0(x, z) { const b = this.base(x, z); if (!this.field) return b; const w = Math.max(this.water, this.ice); if (b < w + 0.4) return b; return Math.max(b + this.field(x, z), Math.min(b, w + 1.6)); }
   trace(p) {
@@ -209,7 +210,7 @@ export class Layout {
   }
   /** Build smooth drivable polyline for a list of node names/objects */
   /** the line of an event: rock climbs stay on the trails */
-  line(e, closed) { return this.polyline(e.p, closed, e.t === 'crawl' ? q => q.type === 'trail' || q.type === 'snowclimb' : undefined); }
+  line(e, closed) { if (e.wall) return this.walls.find(w => w.lv === e.wall).line(); return this.polyline(e.p, closed, e.t === 'crawl' ? q => q.type === 'trail' || q.type === 'snowclimb' : undefined); }
   polyline(list, closed, filter) {
     const ns = list.map(n => typeof n === 'string' ? this.byName[n] : n); const P = []; if (closed) ns.push(ns[0]);
     for (let i = 0; i < ns.length - 1; i++) { const r = this.route(ns[i], ns[i + 1], filter) || this.route(ns[i], ns[i + 1]); if (!r) { console.warn('no route', list[i], list[i + 1]); continue; } for (const { e, rev } of r) { const S = rev ? [...e.S].reverse() : e.S; S.forEach((s, k) => { if (k === 0 && P.length) return; P.push({ x: s.x, y: s.y, z: s.z, hw: e.T.race || e.T.hw, k: s.k, surf: e.T.surf || 0, city: !!e.city }); }); } }

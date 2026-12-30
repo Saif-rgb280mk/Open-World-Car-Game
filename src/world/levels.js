@@ -1,13 +1,13 @@
 // Signs of the climbing hills: a big board at the foot of each way up, a small one on the junction and one on the summit. All boards share one picture and one mesh.
 import * as THREE from 'three'; import { cv, ctex, ani } from '../core/textures.js'; import { Geo } from '../core/geo.js'; import { patch } from '../core/shared.js';
 /** the drive mode that gets a normal off-roader up, measured with tools/testcrawl.mjs */
-export const NEED = ['', '4H', '4HLc', '4HLc', '4LL', '4LL', '4LLc', '4LLcc', '4LLcc'];
-const COL = ['#2b4d78', '#1f7a43', '#1f7a43', '#1f5fa8', '#1f5fa8', '#c8641a', '#c8641a', '#b3201c', '#141517'], CW = 512, CH = 320, NX = 4, NY = 3;
+export const NEED = ['', '4H', '4HLc', '4HLc', '4LL', '4LL', '4LLc', '4LLcc', '4LLcc', '4LLccc', '4LLccc'];
+const COL = ['#2b4d78', '#1f7a43', '#1f7a43', '#1f5fa8', '#1f5fa8', '#c8641a', '#c8641a', '#b3201c', '#141517', '#5b1f86', '#141517'], CW = 512, CH = 320, NX = 4, NY = 4;
 function boards(C) {
   const c = cv(CW * NX, CH * NY), g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; const F = '"Saira Extra Condensed",sans-serif', fit = (t, x, y, px, w, k = 700) => { do g.font = `${k} ${px}px ${F}`; while (g.measureText(t).width > w && (px -= 4) > 20); g.fillText(t, x, y); };
   C.forEach((h, i) => { const X = i % NX * CW, Y = (i / NX | 0) * CH, lv = h.lv; g.fillStyle = COL[lv]; g.fillRect(X, Y, CW, CH); g.strokeStyle = '#f1efe8'; g.lineWidth = 9; g.strokeRect(X + 15, Y + 15, CW - 30, CH - 30); g.fillStyle = '#f1efe8';
     if (lv) { fit('LEVEL ' + lv, X + CW / 2, Y + 88, 132, 440, 800); fit(h.n, X + CW / 2, Y + 178, 76, 440); } else { fit(h.n, X + CW / 2, Y + 104, 116, 440, 800); fit('Wild mountain', X + CW / 2, Y + 181, 50, 440); }
-    g.fillRect(X + 15, Y + 218, CW - 30, 88); g.fillStyle = COL[lv]; fit(`${h.deg}°   ${h.H} m   ` + (lv > 6 ? 'Only 4LLcc' : lv ? 'Use ' + NEED[lv] : h.deg > 31 ? 'Use 4LLc' : 'Use 4LL'), X + CW / 2, Y + 264, 62, 450, 800); });
+    g.fillRect(X + 15, Y + 218, CW - 30, 88); g.fillStyle = COL[lv]; fit(`${h.deg}°   ${h.H} m   ` + (lv > 6 ? 'Only ' + NEED[lv] : lv ? 'Use ' + NEED[lv] : h.deg > 31 ? 'Use 4LLc' : 'Use 4LL'), X + CW / 2, Y + 264, 62, 450, 800); });
   const t = ctex(c); t.anisotropy = ani(16); return t;
 }
 export function buildLevels(L, col, mat) {
